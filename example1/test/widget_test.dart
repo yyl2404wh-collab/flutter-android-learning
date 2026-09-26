@@ -1,9 +1,4 @@
-// This is a basic Flutter widget test.
-//
-// To perform an interaction with a widget in your test, use the WidgetTester
-// utility in the flutter_test package. For example, you can send tap and scroll
-// gestures. You can also use WidgetTester to find child widgets in the widget
-// tree, read text, and verify that the values of widget properties are correct.
+// 一个最简单的 Flutter 界面测试：验证"点 + 数字会加一"。
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -12,18 +7,18 @@ import 'package:example1/main.dart';
 
 void main() {
   testWidgets('Counter increments smoke test', (WidgetTester tester) async {
-    // Build our app and trigger a frame.
+    // 把整个应用跑起来
     await tester.pumpWidget(const MyApp());
 
-    // Verify that our counter starts at 0.
+    // 一开始数字应该是 0
     expect(find.text('0'), findsOneWidget);
     expect(find.text('1'), findsNothing);
 
-    // Tap the '+' icon and trigger a frame.
+    // 找到 + 按钮并点它
     await tester.tap(find.byIcon(Icons.add));
     await tester.pump();
 
-    // Verify that our counter has incremented.
+    // 现在数字应该是 1
     expect(find.text('0'), findsNothing);
     expect(find.text('1'), findsOneWidget);
   });

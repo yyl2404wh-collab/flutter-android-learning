@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-  <title>课程 6 · 打砖块（状态同步版）</title>
+  <title>课程 6 · 接水果（状态同步版）</title>
   <style>
     html, body {
       margin: 0; padding: 0;
@@ -33,17 +33,20 @@
   <script>
   'use strict';
   // =====================================================================
-  // 课程 6 ｜ WebGL 打砖块（状态同步版）
+  // 课程 6 ｜ WebGL 接水果（状态同步版）
   //
-  // 相比课程 5 的三个新东西：
-  //   1. 有 3 条命，球掉出去扣一条，扣光 → 游戏结束
-  //   2. 分数/生命值不再画在网页里，而是用 vibeBridge 通道发给 Flutter，
-  //      由 Flutter 的顶栏来显示（解耦！）
-  //   3. Flutter 上的"再来一局"会调用本页的 restartGame()
+  // 规则：
+  //   - 手指左右拖动屏幕底部的篮子
+  //   - 苹果/橙子/葡萄掉进篮子 → +10 分
+  //   - 黑色炸弹掉进篮子 → 扣 1 条命（共 3 条），扣光游戏结束
+  //   - 接到的水果越多，下落速度越快
   //
-  // 发给 Flutter 的每条消息都是 JSON 文本：
-  //   '{"event":"score","value":30}'  '{"event":"lives","value":2}'
-  //   '{"event":"gameover","score":120}'
+  // 相比课程 5 的教学重点变化：
+  //   分数 / 生命值 / 游戏结束 不再画在网页里，
+  //   而是用 vibeBridge 通道把 JSON 事件发给 Flutter，由顶栏显示：
+  //     {"event":"score","value":30}   {"event":"lives","value":2}
+  //     {"event":"gameover","score":120}
+  //   Flutter 上的"再来一局"会调用本页的 restartGame()
   // =====================================================================
 
   // ---------- 0. WebGL 画笔 ----------
@@ -126,30 +129,17 @@
   }
 
   // ---------- 3. 游戏数据 ----------
-  var COLS = 7, ROWS = 5;
-  var TOP = 46, SIDE = 10, GAP = 6;
-  var BASE_SPEED = 340;
-
-  var paddle = { w: 92, h: 14 };
-  var ball   = { r: 9, speed: BASE_SPEED };
-  var bricks = [];
-  var aliveCount = 0;
-
   var score = 0;
-  var lives = 3;          // ★ 新：生命值
-  var gameOver = false;   // ★ 新：游戏结束标记
-  var stuck = true;
-  var level = 1;
+  var lives = 3;            // 生命值：同步给 Flutter 顶栏
+  var gameOver = false;
+  var items = [];           // 空中掉落的东西：{x, y, vy, kind, wobble}
+  var spawnTimer = 0;       // 距离下次生成东西还剩几秒
+  var drops = [];           // 爆炸/水花特效：{x, y, age, color}
 
-  var ROW_COLORS = [
-    [0.96, 0.32, 0.34, 1.0],
-    [0.98, 0.62, 0.24, 1.0],
-    [0.99, 0.82, 0.26, 1.0],
-    [0.40, 0.85, 0.45, 1.0],
-    [0.36, 0.62, 0.96, 1.0],
-  ];
+  var basket = { w: 96, h: 20 };
+  var basketY = 0;          // 篮子上沿的 y 坐标（resize 时算）
 
-  // ★ 新：给 Flutter 发一条 JSON 消息
+  // ★ 给 Flutter 发一条 JSON 消息
   function send(event, extra) {
     extra = extra || {};
     extra.event = event;
@@ -158,137 +148,100 @@
     }
   }
 
-  function brickRect(c, r) {
-    var bw = (W - SIDE * 2 - GAP * (COLS - 1)) / COLS;
-    var bh = 20;
-    return {
-      x: SIDE + c * (bw + GAP),
-      y: TOP + r * (bh + GAP),
-      w: bw, h: bh,
-      cx: SIDE + c * (bw + GAP) + bw / 2,
-      cy: TOP + r * (bh + GAP) + bh / 2,
-    };
+  // 三种水果的样子（颜色 + 半径），炸弹单算
+  var FRUITS = [
+    { color: [0.92, 0.26, 0.28, 1], r: 16 },  // 苹果
+    { color: [0.98, 0.60, 0.13, 1], r: 15 },  // 橙子
+    { color: [0.58, 0.36, 0.92, 1], r: 13 },  // 葡萄
+  ];
+
+  // 难度随分数提升：下落越来越快、生成越来越密
+  function fallSpeed()  { return 150 + Math.min(score, 300) * 0.6; }
+  function spawnEvery() { return Math.max(0.45, 1.0 - score * 0.002); }
+
+  // 篮子的左右边界（x 是篮子中心）
+  function basketLeft()  { return basket.x - basket.w / 2; }
+  function basketRight() { return basket.x + basket.w / 2; }
+
+  function spawnItem() {
+    // 20% 概率是炸弹，其余是随机水果
+    var isBomb = Math.random() < 0.2;
+    var kind = isBomb ? 'bomb' : 'fruit' + Math.floor(Math.random() * 3);
+    items.push({
+      x: 24 + Math.random() * (W - 48),   // 别太贴边
+      y: -20,
+      vy: fallSpeed() * (0.8 + Math.random() * 0.4),
+      kind: kind,
+      wobble: Math.random() * Math.PI * 2, // 左右轻轻晃的小相位
+    });
   }
 
-  function resetBricks() {
-    bricks = [];
-    aliveCount = COLS * ROWS;
-    for (var r = 0; r < ROWS; r++) {
-      var row = [];
-      for (var c = 0; c < COLS; c++) row.push({ alive: true });
-      bricks.push(row);
-    }
-  }
-
-  function resetBall() {
-    stuck = true;
-    paddle.x = W / 2 - paddle.w / 2;
-    ball.x = W / 2;
-    ball.y = paddleY() - ball.r - 2;
-    ball.vx = 0;
-    ball.vy = 0;
-  }
-
-  function paddleY() { return H - 40; }
-
-  // ---------- 4. 触摸控制 ----------
+  // ---------- 4. 触摸控制：手指到哪，篮子到哪 ----------
   function moveTo(clientX) {
-    paddle.x = Math.max(0, Math.min(W - paddle.w, clientX - paddle.w / 2));
+    basket.x = Math.max(basket.w / 2, Math.min(W - basket.w / 2, clientX));
   }
   canvas.addEventListener('touchstart', function (e) {
     e.preventDefault();
     moveTo(e.touches[0].clientX);
-    if (stuck && !gameOver) launch();
   }, { passive: false });
   canvas.addEventListener('touchmove', function (e) {
     e.preventDefault();
     moveTo(e.touches[0].clientX);
   }, { passive: false });
+  // 电脑浏览器调试用
   canvas.addEventListener('mousemove', function (e) { moveTo(e.clientX); });
-  canvas.addEventListener('mousedown', function () { if (stuck && !gameOver) launch(); });
 
-  function launch() {
-    stuck = false;
-    var side = Math.random() < 0.5 ? -1 : 1;
-    ball.vx = side * ball.speed * 0.45;
-    ball.vy = -ball.speed * 0.89;
-  }
-
-  // ---------- 5. 更新 ----------
+  // ---------- 5. 更新：掉落、接住、扣血 ----------
   function update(dt) {
-    // ★ 新：游戏结束后场景冻结（Flutter 会弹"再来一局"）
+    // ★ 游戏结束后场景冻结（Flutter 会弹"再来一局"）
     if (gameOver) return;
 
-    if (stuck) {
-      ball.x = paddle.x + paddle.w / 2;
-      ball.y = paddleY() - ball.r - 2;
-      return;
+    // 按节奏生成新的水果 / 炸弹
+    spawnTimer -= dt;
+    if (spawnTimer <= 0) {
+      spawnItem();
+      spawnTimer = spawnEvery();
     }
 
-    ball.x += ball.vx * dt;
-    ball.y += ball.vy * dt;
+    // 每个掉落物走一步
+    for (var i = items.length - 1; i >= 0; i--) {
+      var it = items[i];
+      it.wobble += dt * 3;
+      it.y += it.vy * dt;
 
-    if (ball.x < ball.r)      { ball.x = ball.r;     ball.vx =  Math.abs(ball.vx); }
-    if (ball.x > W - ball.r)  { ball.x = W - ball.r; ball.vx = -Math.abs(ball.vx); }
-    if (ball.y < ball.r)      { ball.y = ball.r;     ball.vy =  Math.abs(ball.vy); }
-
-    // ★ 新：球掉出去 → 扣命 / 游戏结束
-    if (ball.y > H + ball.r * 2) {
-      lives--;
-      send('lives', { value: lives });
-      if (lives <= 0) {
-        gameOver = true;
-        send('gameover', { score: score });
-        return;
-      }
-      resetBall();
-      return;
-    }
-
-    // 挡板反弹
-    if (ball.vy > 0 &&
-        ball.y + ball.r >= paddleY() && ball.y - ball.r <= paddleY() + paddle.h &&
-        ball.x >= paddle.x - ball.r && ball.x <= paddle.x + paddle.w + ball.r) {
-      var hit = (ball.x - (paddle.x + paddle.w / 2)) / (paddle.w / 2);
-      hit = Math.max(-0.9, Math.min(0.9, hit));
-      var angle = hit * Math.PI * 0.35;
-      ball.vx = Math.sin(angle) * ball.speed;
-      ball.vy = -Math.abs(Math.cos(angle) * ball.speed);
-      ball.y = paddleY() - ball.r - 0.5;
-    }
-
-    // 砖块碰撞
-    for (var r = 0; r < ROWS; r++) {
-      for (var c = 0; c < COLS; c++) {
-        var b = bricks[r][c];
-        if (!b.alive) continue;
-        var rc = brickRect(c, r);
-
-        var overX = ball.r + rc.w / 2 - Math.abs(ball.x - rc.cx);
-        var overY = ball.r + rc.h / 2 - Math.abs(ball.y - rc.cy);
-        if (overX > 0 && overY > 0) {
-          b.alive = false;
-          aliveCount--;
-          score += 10;
-          send('score', { value: score });   // ★ 每次加分都同步给 Flutter
-
-          if (overX < overY) {
-            ball.vx = ball.x < rc.cx ? -Math.abs(ball.vx) : Math.abs(ball.vx);
-          } else {
-            ball.vy = ball.y < rc.cy ? -Math.abs(ball.vy) : Math.abs(ball.vy);
-          }
-
-          if (aliveCount === 0) {
-            score += 100;
-            send('score', { value: score });
-            level++;
-            ball.speed *= 1.1;
-            resetBricks();
-            resetBall();
+      // 掉进篮子的判定：物体的下沿过了篮口，且横向在篮子范围内
+      if (it.y + 10 >= basketY && it.y < basketY + 30 &&
+          it.x > basketLeft() - 8 && it.x < basketRight() + 8) {
+        items.splice(i, 1);
+        if (it.kind === 'bomb') {
+          // 接到炸弹：扣血 + 红色爆炸
+          lives--;
+          send('lives', { value: lives });
+          drops.push({ x: it.x, y: basketY, age: 0, color: [1, 0.3, 0.2, 1] });
+          if (lives <= 0) {
+            gameOver = true;
+            send('gameover', { score: score });
+            document.getElementById('hud').textContent = '游戏结束！';
             return;
           }
+        } else {
+          // 接到水果：加分 + 果汁水花
+          score += 10;
+          send('score', { value: score });
+          var fruit = FRUITS[Number(it.kind.slice(5))];
+          drops.push({ x: it.x, y: basketY, age: 0, color: fruit.color });
         }
+        continue;
       }
+
+      // 掉出屏幕底部：直接消失（漏接不扣血，规则简单）
+      if (it.y > H + 30) items.splice(i, 1);
+    }
+
+    // 特效长大、变淡、消失
+    for (var d = drops.length - 1; d >= 0; d--) {
+      drops[d].age += dt;
+      if (drops[d].age > 0.5) drops.splice(d, 1);
     }
   }
 
@@ -296,26 +249,43 @@
   function draw() {
     vertexData.length = 0;
 
+    // 夜空背景 + 底部草地
     rect(0, 0, W, H, [0.063, 0.078, 0.122, 1]);
-    rect(0, H - 90, W, 90, [0.10, 0.13, 0.20, 0.6]);
+    rect(0, H - 70, W, 70, [0.13, 0.30, 0.16, 1]);
 
-    for (var r = 0; r < ROWS; r++) {
-      for (var c = 0; c < COLS; c++) {
-        if (!bricks[r][c].alive) continue;
-        var rc = brickRect(c, r);
-        var col = ROW_COLORS[r];
-        rect(rc.x + 1, rc.y + 2, rc.w - 2, rc.h - 2, [col[0] * 0.4, col[1] * 0.4, col[2] * 0.4, 1]);
-        rect(rc.x + 1, rc.y, rc.w - 2, rc.h - 4, col);
+    // 掉落物
+    for (var i = 0; i < items.length; i++) {
+      var it = items[i];
+      var swayX = it.x + Math.sin(it.wobble) * 6;   // 轻轻左右晃
+      if (it.kind === 'bomb') {
+        // 炸弹：黑球 + 引线 + 红点火花
+        circle(swayX, it.y, 13, [0.10, 0.10, 0.12, 1]);
+        rect(swayX - 1, it.y - 20, 2, 8, [0.55, 0.43, 0.25, 1]);
+        circle(swayX, it.y - 21, 3, [1, 0.45, 0.10, 1], 10);
+      } else {
+        var fruit = FRUITS[Number(it.kind.slice(5))];
+        // 果身 + 一片小叶子
+        circle(swayX, it.y, fruit.r, fruit.color);
+        rect(swayX - 5, it.y - fruit.r - 7, 10, 5, [0.30, 0.70, 0.34, 1]);
       }
     }
 
-    rect(paddle.x, paddleY(), paddle.w, paddle.h, [0.20, 0.22, 0.28, 1]);
-    rect(paddle.x + 3, paddleY() - 2, paddle.w - 6, paddle.h, [0.62, 0.78, 0.98, 1]);
+    // 篮子：梯形太麻烦，三层矩形叠出立体感
+    rect(basketLeft(), basketY, basket.w, basket.h + 14, [0.45, 0.28, 0.12, 1]);
+    rect(basketLeft() + 4, basketY, basket.w - 8, basket.h + 8, [0.72, 0.48, 0.22, 1]);
+    rect(basketLeft() + 4, basketY + basket.h - 2, basket.w - 8, 5, [0.55, 0.36, 0.16, 1]);
+    // 篮子左右两根提手
+    rect(basketLeft() + 6, basketY - 10, 4, 12, [0.72, 0.48, 0.22, 1]);
+    rect(basketRight() - 10, basketY - 10, 4, 12, [0.72, 0.48, 0.22, 1]);
 
-    circle(ball.x, ball.y, ball.r + 3, [1, 1, 1, 0.25]);
-    circle(ball.x, ball.y, ball.r, [1, 0.95, 0.8, 1]);
+    // 接住/爆炸的特效：一圈往外扩、慢慢变淡的圆
+    for (var d = 0; d < drops.length; d++) {
+      var t = drops[d].age / 0.5;                    // 0 → 1 的进度
+      var c = drops[d].color;
+      circle(drops[d].x, drops[d].y, 10 + t * 34, [c[0], c[1], c[2], 1 - t], 20);
+    }
 
-    // ★ 新：游戏结束后盖一层半透明暗幕
+    // ★ 游戏结束后盖一层半透明暗幕
     if (gameOver) rect(0, 0, W, H, [0, 0, 0, 0.55]);
 
     gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(vertexData), gl.DYNAMIC_DRAW);
@@ -323,49 +293,49 @@
   }
 
   // ---------- 7. 提示文字 ----------
-  var hud = document.getElementById('hud');
   function updateHud() {
-    hud.textContent = stuck && !gameOver ? '点一下屏幕发球' : '';
+    document.getElementById('hud').textContent =
+      gameOver ? '游戏结束！' : '左右拖动篮子：接水果加分，躲开炸弹！';
   }
 
-  // ---------- 8. 游戏循环 ----------
+  // ---------- 8. 游戏循环：每帧 = 更新 + 画 ----------
   var last = performance.now();
   function frame(now) {
+    // dt：这一帧实际过了多少秒（限制上限，防止切后台回来东西"瞬移"）
     var dt = Math.min((now - last) / 1000, 0.033);
     last = now;
     update(dt);
     draw();
     updateHud();
-    requestAnimationFrame(frame);
+    requestAnimationFrame(frame);   // 预约下一帧 → 循环
   }
 
   // ---------- 9. 开场 ----------
   function resize() {
+    // 画布按设备像素比铺满屏幕（高分屏上也不糊）
     var dpr = window.devicePixelRatio || 1;
     W = canvas.clientWidth;
     H = canvas.clientHeight;
     canvas.width = Math.round(W * dpr);
     canvas.height = Math.round(H * dpr);
     gl.viewport(0, 0, canvas.width, canvas.height);
-    paddle.x = Math.max(0, Math.min(W - paddle.w, (paddle.x || W / 2 - paddle.w / 2)));
-    resetBall();
+
+    basketY = H - 110;
+    basket.x = Math.max(basket.w / 2, Math.min(W - basket.w / 2, (basket.x || W / 2)));
   }
 
   window.addEventListener('resize', resize);
   resize();
-  resetBricks();
   requestAnimationFrame(frame);
 
-  // ★ 新：Flutter 的"再来一局"按钮会调用这个函数
+  // ★ Flutter 的"再来一局"按钮会调用这个函数
   function restartGame() {
     score = 0;
     lives = 3;
     gameOver = false;
-    stuck = true;
-    level = 1;
-    ball.speed = BASE_SPEED;
-    resetBricks();
-    resetBall();
+    items = [];
+    drops = [];
+    spawnTimer = 0.5;
     send('score', { value: score });
     send('lives', { value: lives });
   }
