@@ -50,6 +50,7 @@ common\bootstrap.bat
 ```
 flutter_vibe_examples\
 ├── README.md                ← 本文件（课程路线图）
+├── TASKS.md                 ← 每课任务卡 + 全局提示词工具箱
 ├── INSTALL.md               ← 下载 3 个软件 + bootstrap.bat 说明
 ├── example1\                ← 课程 1：环境与跑通空项目
 │   ├── run-emulator.bat     ← 一键在模拟器运行
@@ -80,6 +81,8 @@ flutter_vibe_examples\
 4. 改 `lib\main.dart`（或课程 3~7 的 `assets\html\index.html`），保存即可看效果
    - Dart：保存自动热重载（Hot Reload）
    - HTML：点 App 右上角"刷新"，或重启 App
+5. 做 [`TASKS.md`](./TASKS.md) 里本课的 2~3 张任务卡 —— 从易到难，
+   配全局提示词工具箱（任何 AI 工具通用）
 
 无需关心 Gradle、不需要命令行编译，**整个学习过程都在 VS Code / CodeBuddy 内完成**。
 
