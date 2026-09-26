@@ -1,0 +1,388 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>课程 5 · WebGL 打砖块</title>
+  <style>
+    html, body {
+      margin: 0; padding: 0;
+      width: 100%; height: 100%;
+      background: #10141f;
+      overflow: hidden;               /* 禁止滚动/橡皮筋 */
+    }
+    canvas {
+      display: block;
+      width: 100%; height: 100%;
+      touch-action: none;             /* 把手势全部留给游戏 */
+    }
+    /* 左上角 HUD：分数和 FPS（普通 DOM 文字，盖在 WebGL 画布上面） */
+    #hud {
+      position: fixed;
+      top: 8px; left: 12px;
+      font: 13px/1.6 monospace;
+      color: #7d8db0;
+      pointer-events: none;          /* 不挡触摸 */
+      white-space: pre;
+    }
+  </style>
+</head>
+<body>
+  <div id="hud">…</div>
+  <canvas id="gl"></canvas>
+
+  <script>
+  'use strict';
+  // =====================================================================
+  // 课程 5 ｜ WebGL 打砖块（雏形）
+  //
+  // 一个游戏 = 一个不断重复的循环：
+  //     更新（球挪一挪、撞没撞） → 画（把所有东西重新画一遍）
+  // 每秒重复约 60 次，requestAnimationFrame 就是这个"节拍器"。
+  //
+  // 画面全部用 WebGL 画（不用任何图片/引擎）：
+  //     挡板、砖、背景 = 两个三角形拼成的矩形
+  //     球             = 一把三角形拼成的圆
+  // =====================================================================
+
+  // ---------- 0. 拿到 WebGL 画笔 ----------
+  var canvas = document.getElementById('gl');
+  var gl = canvas.getContext('webgl', { antialias: true }) ||
+           canvas.getContext('experimental-webgl');
+  if (!gl) {
+    document.getElementById('hud').textContent = '这台设备不支持 WebGL';
+    throw new Error('no webgl');
+  }
+
+  // ---------- 1. 着色器：告诉 GPU"每个点画什么颜色" ----------
+  // 顶点着色器：把 2D 坐标搬上屏幕，并让颜色跟着顶点走
+  var VERT = [
+    'attribute vec2 aPos;',
+    'attribute vec4 aColor;',
+    'varying vec4 vColor;',
+    'void main() {',
+    '  vColor = aColor;',
+    '  gl_Position = vec4(aPos, 0.0, 1.0);',
+    '}'
+  ].join('\n');
+
+  // 片元着色器：一个像素涂一种（带透明度的）颜色
+  var FRAG = [
+    'precision mediump float;',
+    'varying vec4 vColor;',
+    'void main() { gl_FragColor = vColor; }'
+  ].join('\n');
+
+  function makeShader(type, source) {
+    var sh = gl.createShader(type);
+    gl.shaderSource(sh, source);
+    gl.compileShader(sh);
+    if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) {
+      throw new Error(gl.getShaderInfoLog(sh));
+    }
+    return sh;
+  }
+
+  var program = gl.createProgram();
+  gl.attachShader(program, makeShader(gl.VERTEX_SHADER, VERT));
+  gl.attachShader(program, makeShader(gl.FRAGMENT_SHADER, FRAG));
+  gl.linkProgram(program);
+  gl.useProgram(program);
+
+  // 支持半透明（球和砖的发光效果会用到）
+  gl.enable(gl.BLEND);
+  gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+
+  // 每个顶点带 6 个数字：x, y, r, g, b, a
+  var FLOATS_PER = 6;
+  var buffer = gl.createBuffer();
+  gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
+  var aPos = gl.getAttribLocation(program, 'aPos');
+  gl.enableVertexAttribArray(aPos);
+  gl.vertexAttribPointer(aPos, 2, gl.FLOAT, false, FLOATS_PER * 4, 0);
+  var aColor = gl.getAttribLocation(program, 'aColor');
+  gl.enableVertexAttribArray(aColor);
+  gl.vertexAttribPointer(aColor, 4, gl.FLOAT, false, FLOATS_PER * 4, 8);
+
+  // ---------- 2. 画图小工具（游戏坐标：左上角是 0,0，向下为正） ----------
+
+  var vertexData = [];   // 这一帧要画的所有三角形顶点
+  var W = 0, H = 0;      // 画布大小（CSS 像素）
+
+  // 把游戏坐标换算成 WebGL 坐标（-1 ~ 1，且 Y 轴朝上）
+  function nx(x) { return (x / W) * 2 - 1; }
+  function ny(y) { return 1 - (y / H) * 2; }
+
+  function vertex(x, y, c) {
+    vertexData.push(nx(x), ny(y), c[0], c[1], c[2], c[3]);
+  }
+
+  // 矩形 = 两个三角形
+  function rect(x, y, w, h, c) {
+    vertex(x,     y,     c); vertex(x + w, y,     c); vertex(x,     y + h, c);
+    vertex(x,     y + h, c); vertex(x + w, y,     c); vertex(x + w, y + h, c);
+  }
+
+  // 圆 = 一把扇形三角形
+  function circle(cx, cy, r, c, seg) {
+    seg = seg || 22;
+    for (var i = 0; i < seg; i++) {
+      var a1 = (i / seg) * Math.PI * 2;
+      var a2 = ((i + 1) / seg) * Math.PI * 2;
+      vertex(cx, cy, c);
+      vertex(cx + Math.cos(a1) * r, cy + Math.sin(a1) * r, c);
+      vertex(cx + Math.cos(a2) * r, cy + Math.sin(a2) * r, c);
+    }
+  }
+
+  // ---------- 3. 游戏数据 ----------
+
+  var COLS = 7, ROWS = 5;        // 砖块阵：7 列 5 行
+  var TOP = 46, SIDE = 10, GAP = 6;
+
+  var paddle = { w: 92, h: 14 };
+  var ball   = { r: 9, speed: 340 };
+  var bricks = [];               // 每格 { alive: true/false, color: [...] }
+  var aliveCount = 0;
+
+  var score = 0;                 // 本局分数（HUD 用）
+  var stuck = true;              // 球是否粘在挡板上（等待发射）
+  var level = 1;                 // 关卡：每清完一波 +1
+
+  // 每行砖的颜色（红橙黄绿蓝，都带一点透明度）
+  var ROW_COLORS = [
+    [0.96, 0.32, 0.34, 1.0],
+    [0.98, 0.62, 0.24, 1.0],
+    [0.99, 0.82, 0.26, 1.0],
+    [0.40, 0.85, 0.45, 1.0],
+    [0.36, 0.62, 0.96, 1.0],
+  ];
+
+  function brickRect(c, r) {
+    var bw = (W - SIDE * 2 - GAP * (COLS - 1)) / COLS;
+    var bh = 20;
+    return {
+      x: SIDE + c * (bw + GAP),
+      y: TOP + r * (bh + GAP),
+      w: bw, h: bh,
+      cx: SIDE + c * (bw + GAP) + bw / 2,
+      cy: TOP + r * (bh + GAP) + bh / 2,
+    };
+  }
+
+  function resetBricks() {
+    bricks = [];
+    aliveCount = COLS * ROWS;
+    for (var r = 0; r < ROWS; r++) {
+      var row = [];
+      for (var c = 0; c < COLS; c++) row.push({ alive: true });
+      bricks.push(row);
+    }
+  }
+
+  function resetBall() {
+    stuck = true;
+    paddle.x = W / 2 - paddle.w / 2;
+    ball.x = W / 2;
+    ball.y = paddleY() - ball.r - 2;
+    ball.vx = 0;
+    ball.vy = 0;
+  }
+
+  function paddleY() { return H - 40; }
+
+  // 根据挡板被击中的位置反弹（打边上，球飞得越斜）
+  function bounceOffPaddle() {
+    var hit = (ball.x - (paddle.x + paddle.w / 2)) / (paddle.w / 2);
+    hit = Math.max(-0.9, Math.min(0.9, hit));
+    var angle = hit * Math.PI * 0.35;       // 最多偏 63 度
+    ball.vx = Math.sin(angle) * ball.speed;
+    ball.vy = -Math.abs(Math.cos(angle) * ball.speed);
+    ball.y = paddleY() - ball.r - 0.5;
+  }
+
+  // ---------- 4. 触摸控制：手指到哪，挡板到哪 ----------
+
+  function moveTo(clientX) {
+    paddle.x = Math.max(0, Math.min(W - paddle.w, clientX - paddle.w / 2));
+  }
+
+  canvas.addEventListener('touchstart', function (e) {
+    e.preventDefault();
+    moveTo(e.touches[0].clientX);
+    if (stuck) launch();
+  }, { passive: false });
+
+  canvas.addEventListener('touchmove', function (e) {
+    e.preventDefault();
+    moveTo(e.touches[0].clientX);
+  }, { passive: false });
+
+  // 给电脑浏览器调试用：鼠标移动 + 点一下发球
+  canvas.addEventListener('mousemove', function (e) { moveTo(e.clientX); });
+  canvas.addEventListener('mousedown', function () { if (stuck) launch(); });
+
+  function launch() {
+    stuck = false;
+    // 随机往左上或右上发射
+    var side = Math.random() < 0.5 ? -1 : 1;
+    ball.vx = side * ball.speed * 0.45;
+    ball.vy = -ball.speed * 0.89;
+  }
+
+  // ---------- 5. 更新：挪球、判定碰撞 ----------
+
+  function update(dt) {
+    if (stuck) {
+      // 球粘在挡板上，跟着挡板走
+      ball.x = paddle.x + paddle.w / 2;
+      ball.y = paddleY() - ball.r - 2;
+      return;
+    }
+
+    ball.x += ball.vx * dt;
+    ball.y += ball.vy * dt;
+
+    // 左右墙
+    if (ball.x < ball.r)       { ball.x = ball.r;      ball.vx =  Math.abs(ball.vx); }
+    if (ball.x > W - ball.r)   { ball.x = W - ball.r;  ball.vx = -Math.abs(ball.vx); }
+    // 顶部
+    if (ball.y < ball.r)       { ball.y = ball.r;      ball.vy =  Math.abs(ball.vy); }
+
+    // 掉出屏幕底部 → 球回到挡板上（课程 6 才扣生命值）
+    if (ball.y > H + ball.r * 2) {
+      resetBall();
+      return;
+    }
+
+    // 挡板：球向下运动且碰到挡板 → 反弹
+    if (ball.vy > 0 &&
+        ball.y + ball.r >= paddleY() && ball.y - ball.r <= paddleY() + paddle.h &&
+        ball.x >= paddle.x - ball.r && ball.x <= paddle.x + paddle.w + ball.r) {
+      bounceOffPaddle();
+    }
+
+    // 砖块：扫一遍还活着的砖
+    for (var r = 0; r < ROWS; r++) {
+      for (var c = 0; c < COLS; c++) {
+        var b = bricks[r][c];
+        if (!b.alive) continue;
+        var rc = brickRect(c, r);
+
+        // 球（当成小方块）和砖是否重叠
+        var overX = ball.r + rc.w / 2 - Math.abs(ball.x - rc.cx);
+        var overY = ball.r + rc.h / 2 - Math.abs(ball.y - rc.cy);
+        if (overX > 0 && overY > 0) {
+          b.alive = false;
+          aliveCount--;
+          score += 10;
+
+          // 哪边"挤"得更浅，就往哪边反弹
+          if (overX < overY) {
+            ball.vx = ball.x < rc.cx ? -Math.abs(ball.vx) : Math.abs(ball.vx);
+          } else {
+            ball.vy = ball.y < rc.cy ? -Math.abs(ball.vy) : Math.abs(ball.vy);
+          }
+
+          // 一波砖全清光 → 下一关，球提速
+          if (aliveCount === 0) {
+            score += 100;
+            level++;
+            ball.speed *= 1.1;
+            resetBricks();
+            resetBall();
+            return;
+          }
+        }
+      }
+    }
+  }
+
+  // ---------- 6. 画：把所有东西重新画一遍 ----------
+
+  function draw() {
+    vertexData.length = 0;
+
+    // 背景
+    rect(0, 0, W, H, [0.063, 0.078, 0.122, 1]);
+    // 底部一点渐变感（一条半透明亮带）
+    rect(0, H - 90, W, 90, [0.10, 0.13, 0.20, 0.6]);
+
+    // 砖块（外深内浅，看起来有厚度）
+    for (var r = 0; r < ROWS; r++) {
+      for (var c = 0; c < COLS; c++) {
+        if (!bricks[r][c].alive) continue;
+        var rc = brickRect(c, r);
+        var col = ROW_COLORS[r];
+        rect(rc.x + 1, rc.y + 2, rc.w - 2, rc.h - 2, [col[0] * 0.4, col[1] * 0.4, col[2] * 0.4, 1]);
+        rect(rc.x + 1, rc.y, rc.w - 2, rc.h - 4, col);
+      }
+    }
+
+    // 挡板
+    rect(paddle.x, paddleY(), paddle.w, paddle.h, [0.20, 0.22, 0.28, 1]);
+    rect(paddle.x + 3, paddleY() - 2, paddle.w - 6, paddle.h, [0.62, 0.78, 0.98, 1]);
+
+    // 球（外圈发光 + 内芯）
+    circle(ball.x, ball.y, ball.r + 3, [1, 1, 1, 0.25]);
+    circle(ball.x, ball.y, ball.r, [1, 0.95, 0.8, 1]);
+
+    // 一次性把这一帧全部塞给 GPU
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(vertexData), gl.DYNAMIC_DRAW);
+    gl.drawArrays(gl.TRIANGLES, 0, vertexData.length / FLOATS_PER);
+  }
+
+  // ---------- 7. HUD（分数 / FPS） ----------
+
+  var hud = document.getElementById('hud');
+  var frames = 0, fpsTime = 0, fps = 0;
+
+  function updateHud(dt) {
+    frames++;
+    fpsTime += dt;
+    if (fpsTime >= 1) {
+      fps = Math.round(frames / fpsTime);
+      frames = 0; fpsTime = 0;
+      hud.textContent =
+        '分数 ' + score + '   关卡 ' + level + '   FPS ' + fps +
+        (stuck ? '\n点一下屏幕发球' : '');
+    }
+  }
+
+  // ---------- 8. 游戏循环：每帧 = 更新 + 画 ----------
+
+  var last = performance.now();
+
+  function frame(now) {
+    // dt：这一帧实际过了多少秒（限制上限，防止切后台回来球"瞬移"）
+    var dt = Math.min((now - last) / 1000, 0.033);
+    last = now;
+
+    update(dt);
+    draw();
+    updateHud(dt);
+    requestAnimationFrame(frame);   // 预约下一帧 → 循环
+  }
+
+  // ---------- 9. 开场 ----------
+
+  function resize() {
+    // 画布按设备像素比铺满屏幕（高分屏上也不糊）
+    var dpr = window.devicePixelRatio || 1;
+    W = canvas.clientWidth;
+    H = canvas.clientHeight;
+    canvas.width = Math.round(W * dpr);
+    canvas.height = Math.round(H * dpr);
+    gl.viewport(0, 0, canvas.width, canvas.height);
+
+    paddle.x = Math.max(0, Math.min(W - paddle.w, (paddle.x || W / 2 - paddle.w / 2)));
+    resetBall();
+  }
+
+  window.addEventListener('resize', resize);
+  resize();
+  resetBricks();
+  requestAnimationFrame(frame);
+  </script>
+</body>
+</html>

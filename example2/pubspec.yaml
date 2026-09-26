@@ -1,0 +1,26 @@
+name: example2
+description: "Course 2: interactive counter UI (pure Flutter)."
+publish_to: 'none'
+
+version: 1.0.0+1
+
+environment:
+  sdk: ^3.13.4
+
+dependencies:
+  flutter:
+    sdk: flutter
+
+  # iOS 风格图标库（flutter create 默认自带）
+  cupertino_icons: ^1.0.8
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+
+  # 推荐的静态检查规则
+  flutter_lints: ^6.0.0
+
+flutter:
+  # 使用 Material 图标需要这一行
+  uses-material-design: true

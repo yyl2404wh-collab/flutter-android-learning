@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>课程 4 · 图片展示区</title>
+  <style>
+    html, body {
+      margin: 0;
+      height: 100%;
+      font-family: "Microsoft YaHei", sans-serif;
+      background: #14121c;
+      color: #d9d4e7;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 12px;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+    #img {
+      max-width: 92%;
+      max-height: 70%;
+      border-radius: 12px;
+      box-shadow: 0 8px 24px rgba(0,0,0,0.5);
+      display: none;            /* 默认隐藏，成功后才显示 */
+    }
+    #msg { font-size: 15px; min-height: 22px; text-align: center; padding: 0 20px; }
+    #spinner {
+      width: 42px; height: 42px;
+      border: 4px solid #5a4b8a;
+      border-top-color: #b39ddb;
+      border-radius: 50%;
+      display: none;
+      animation: spin 0.9s linear infinite;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    #icon { font-size: 40px; display: none; }
+  </style>
+</head>
+<body>
+  <!-- 三种可能的"表情"：转圈（加载中）/ 图标（提示或失败）/ 图片（成功） -->
+  <div id="spinner"></div>
+  <div id="icon"></div>
+  <img id="img" alt="AI 生成的图片">
+  <div id="msg">还没有作品。回上面输入描述，点"生成"。</div>
+
+  <script>
+    var elIcon    = document.getElementById('icon');
+    var elImg     = document.getElementById('img');
+    var elMsg     = document.getElementById('msg');
+    var elSpinner = document.getElementById('spinner');
+
+    // 只显示三者之一（把另外两个藏起来）
+    function showOnly(which) {
+      elSpinner.style.display = (which === 'spinner') ? 'block' : 'none';
+      elIcon.style.display    = (which === 'icon')    ? 'block' : 'none';
+      elImg.style.display    = (which === 'img')      ? 'block' : 'none';
+    }
+
+    // Flutter 会调用它：切换网页侧的状态提示
+    //   state: 'idle' | 'loading' | 'error'
+    function setStatus(state, message) {
+      elMsg.textContent = message;
+      if (state === 'loading') {
+        showOnly('spinner');
+      } else if (state === 'error') {
+        elIcon.textContent = '😵';
+        showOnly('icon');
+      } else {
+        showOnly('none');
+      }
+    }
+
+    // Flutter 会调用它：生成成功，imageUrl 是 base64 的 data URL
+    function showImage(imageUrl) {
+      elImg.src = imageUrl;
+      elMsg.textContent = '这是 AI 的"作品"。再输入一句，还能再画一张！';
+      showOnly('img');
+    }
+  </script>
+</body>
+</html>

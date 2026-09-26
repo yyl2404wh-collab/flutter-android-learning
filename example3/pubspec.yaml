@@ -1,0 +1,31 @@
+name: example3
+description: "Course 3: WebView - load a local HTML page and talk to it from Dart."
+publish_to: 'none'
+
+version: 1.0.0+1
+
+environment:
+  sdk: ^3.13.4
+
+dependencies:
+  flutter:
+    sdk: flutter
+
+  # iOS 风格图标库（flutter create 默认自带）
+  cupertino_icons: ^1.0.8
+
+  # WebView：在 App 里内嵌一个"浏览器"
+  webview_flutter: ^4.10.0
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+
+  flutter_lints: ^6.0.0
+
+flutter:
+  uses-material-design: true
+
+  # 把 assets/html/ 文件夹整个打进 App，网页才能在离线状态被 WebView 打开
+  assets:
+    - assets/html/

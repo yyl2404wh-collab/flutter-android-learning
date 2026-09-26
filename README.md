@@ -11,10 +11,15 @@
 | 1 | **环境即 Prompt** | 下载 3 个软件 + 跑一个脚本，空白 Flutter 项目跑在模拟器/Chrome 上 | `example1` |
 | 2 | **UI 即对话** | 用 Prompt 描述布局，靠热重载验证；可交互计数器，热重载不溢出 | `example2` |
 | 3 | **WebView 即封装** | 用 Prompt 控制 JS 与 Dart 边界；加载本地 HTML，按钮触发 Flutter 端 SnackBar | `example3` |
-| 4 | **AI 接入** | 用 Prompt 处理异步、错误、加载状态；文生图界面，正确显示"加载中/失败/成功" | `example4` |
-| 5 | **游戏循环** | 用 Prompt 引入 Flame 并验证帧率；Brick Breaker 雏形，球和挡板能动 | `example5` |
-| 6 | **状态同步** | 用 Prompt 让游戏逻辑与 UI 解耦；分数和生命值显示在 Flutter Widget，游戏结束弹对话框 | `example6` |
-| 7 | **单机棋牌** | 用 Prompt 定义规则，让 AI 实现裁判逻辑；可完整游玩、有胜负判定的棋类或纸牌游戏 | `example7` |
+| 4 | **AI 接入** | 用 Prompt 处理异步、错误、加载状态；文生图界面（图片显示在 WebView 场景中），正确显示"加载中/失败/成功" | `example4` |
+| 5 | **游戏循环** | 用 Prompt 驱动网页里的 WebGL 游戏循环并验证帧率；Brick Breaker 雏形，球和挡板能动 | `example5` |
+| 6 | **状态同步** | 用 Prompt 让游戏逻辑与 UI 解耦；分数和生命值从 WebGL 游戏同步到 Flutter Widget，游戏结束弹对话框 | `example6` |
+| 7 | **单机棋牌** | 用 Prompt 定义规则，让 AI 实现裁判逻辑；WebGL 五子棋，可完整游玩、有胜负判定的双人棋类游戏 | `example7` |
+
+> 游戏主场景统一用 **WebView + WebGL** 实现：课程 5~7 的游戏画面
+> 跑在各案例 `assets/html/` 的网页场景里，Flutter 负责外壳界面。
+> 因此**课程 3~7 需要在模拟器/真机上运行**；在 Chrome 里打开会看到
+> 一页"请用模拟器"的友好提示（这本身就是一个教学点）。
 
 ---
 
@@ -50,7 +55,8 @@ flutter_vibe_examples\
 │   ├── run-emulator.bat     ← 一键在模拟器运行
 │   ├── run-chrome.bat       ← 一键在 Chrome 运行
 │   └── README.md            ← 课程内容
-├── example2\ … example7\    ← 后续课程占位
+├── example2\ … example7\    ← 课程 2~7（每个目录结构相同；
+│                               课程 3~7 多一个 assets\html\ 网页场景）
 └── common\                  ← 所有案例共享的脚本
     ├── env.bat              ← 配置 PATH / 环境变量
     ├── bootstrap.bat        ← 一键安装 SDK 组件 + AVD + Web
@@ -70,12 +76,16 @@ flutter_vibe_examples\
 
 1. 看 `README.md` —— 课程讲什么、Vibe Coding 怎么练
 2. 跑 `common\setup-example.bat exampleN` —— 生成 `android/` 等平台代码
-3. 用 `run-emulator.bat` 或 `run-chrome.bat` 运行
-4. 改 `lib\main.dart`，保存即可热重载（Hot Reload）
+3. 用 `run-emulator.bat` 或 `run-chrome.bat` 运行（课程 3~7 请用模拟器）
+4. 改 `lib\main.dart`（或课程 3~7 的 `assets\html\index.html`），保存即可看效果
+   - Dart：保存自动热重载（Hot Reload）
+   - HTML：点 App 右上角"刷新"，或重启 App
 
 无需关心 Gradle、不需要命令行编译，**整个学习过程都在 VS Code / CodeBuddy 内完成**。
 
-> 后续的 `example2` ~ `example7` 会在你学完 `example1` 后逐步添加。
+> 7 个案例全部就绪：`example1`（环境）→ `example2`（UI）→ `example3`（WebView）
+> → `example4`（AI 状态）→ `example5`（WebGL 游戏循环）→ `example6`（状态同步）
+> → `example7`（五子棋毕业课）。
 
 ---
 

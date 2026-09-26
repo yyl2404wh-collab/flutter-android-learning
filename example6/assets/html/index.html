@@ -1,0 +1,375 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>课程 6 · 打砖块（状态同步版）</title>
+  <style>
+    html, body {
+      margin: 0; padding: 0;
+      width: 100%; height: 100%;
+      background: #10141f;
+      overflow: hidden;
+    }
+    canvas {
+      display: block;
+      width: 100%; height: 100%;
+      touch-action: none;
+    }
+    #hud {
+      position: fixed;
+      bottom: 8px; left: 0; right: 0;
+      text-align: center;
+      font: 13px monospace;
+      color: #7d8db0;
+      pointer-events: none;
+    }
+  </style>
+</head>
+<body>
+  <div id="hud"></div>
+  <canvas id="gl"></canvas>
+
+  <script>
+  'use strict';
+  // =====================================================================
+  // 课程 6 ｜ WebGL 打砖块（状态同步版）
+  //
+  // 相比课程 5 的三个新东西：
+  //   1. 有 3 条命，球掉出去扣一条，扣光 → 游戏结束
+  //   2. 分数/生命值不再画在网页里，而是用 vibeBridge 通道发给 Flutter，
+  //      由 Flutter 的顶栏来显示（解耦！）
+  //   3. Flutter 上的"再来一局"会调用本页的 restartGame()
+  //
+  // 发给 Flutter 的每条消息都是 JSON 文本：
+  //   '{"event":"score","value":30}'  '{"event":"lives","value":2}'
+  //   '{"event":"gameover","score":120}'
+  // =====================================================================
+
+  // ---------- 0. WebGL 画笔 ----------
+  var canvas = document.getElementById('gl');
+  var gl = canvas.getContext('webgl', { antialias: true }) ||
+           canvas.getContext('experimental-webgl');
+  if (!gl) {
+    document.getElementById('hud').textContent = '这台设备不支持 WebGL';
+    throw new Error('no webgl');
+  }
+
+  // ---------- 1. 着色器 ----------
+  var VERT = [
+    'attribute vec2 aPos;',
+    'attribute vec4 aColor;',
+    'varying vec4 vColor;',
+    'void main() {',
+    '  vColor = aColor;',
+    '  gl_Position = vec4(aPos, 0.0, 1.0);',
+    '}'
+  ].join('\n');
+  var FRAG = [
+    'precision mediump float;',
+    'varying vec4 vColor;',
+    'void main() { gl_FragColor = vColor; }'
+  ].join('\n');
+
+  function makeShader(type, source) {
+    var sh = gl.createShader(type);
+    gl.shaderSource(sh, source);
+    gl.compileShader(sh);
+    if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) {
+      throw new Error(gl.getShaderInfoLog(sh));
+    }
+    return sh;
+  }
+
+  var program = gl.createProgram();
+  gl.attachShader(program, makeShader(gl.VERTEX_SHADER, VERT));
+  gl.attachShader(program, makeShader(gl.FRAGMENT_SHADER, FRAG));
+  gl.linkProgram(program);
+  gl.useProgram(program);
+
+  gl.enable(gl.BLEND);
+  gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+
+  var FLOATS_PER = 6;
+  var buffer = gl.createBuffer();
+  gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
+  var aPos = gl.getAttribLocation(program, 'aPos');
+  gl.enableVertexAttribArray(aPos);
+  gl.vertexAttribPointer(aPos, 2, gl.FLOAT, false, FLOATS_PER * 4, 0);
+  var aColor = gl.getAttribLocation(program, 'aColor');
+  gl.enableVertexAttribArray(aColor);
+  gl.vertexAttribPointer(aColor, 4, gl.FLOAT, false, FLOATS_PER * 4, 8);
+
+  // ---------- 2. 画图小工具 ----------
+  var vertexData = [];
+  var W = 0, H = 0;
+
+  function nx(x) { return (x / W) * 2 - 1; }
+  function ny(y) { return 1 - (y / H) * 2; }
+
+  function vertex(x, y, c) {
+    vertexData.push(nx(x), ny(y), c[0], c[1], c[2], c[3]);
+  }
+  function rect(x, y, w, h, c) {
+    vertex(x,     y,     c); vertex(x + w, y,     c); vertex(x,     y + h, c);
+    vertex(x,     y + h, c); vertex(x + w, y,     c); vertex(x + w, y + h, c);
+  }
+  function circle(cx, cy, r, c, seg) {
+    seg = seg || 22;
+    for (var i = 0; i < seg; i++) {
+      var a1 = (i / seg) * Math.PI * 2;
+      var a2 = ((i + 1) / seg) * Math.PI * 2;
+      vertex(cx, cy, c);
+      vertex(cx + Math.cos(a1) * r, cy + Math.sin(a1) * r, c);
+      vertex(cx + Math.cos(a2) * r, cy + Math.sin(a2) * r, c);
+    }
+  }
+
+  // ---------- 3. 游戏数据 ----------
+  var COLS = 7, ROWS = 5;
+  var TOP = 46, SIDE = 10, GAP = 6;
+  var BASE_SPEED = 340;
+
+  var paddle = { w: 92, h: 14 };
+  var ball   = { r: 9, speed: BASE_SPEED };
+  var bricks = [];
+  var aliveCount = 0;
+
+  var score = 0;
+  var lives = 3;          // ★ 新：生命值
+  var gameOver = false;   // ★ 新：游戏结束标记
+  var stuck = true;
+  var level = 1;
+
+  var ROW_COLORS = [
+    [0.96, 0.32, 0.34, 1.0],
+    [0.98, 0.62, 0.24, 1.0],
+    [0.99, 0.82, 0.26, 1.0],
+    [0.40, 0.85, 0.45, 1.0],
+    [0.36, 0.62, 0.96, 1.0],
+  ];
+
+  // ★ 新：给 Flutter 发一条 JSON 消息
+  function send(event, extra) {
+    extra = extra || {};
+    extra.event = event;
+    if (window.vibeBridge && vibeBridge.postMessage) {
+      vibeBridge.postMessage(JSON.stringify(extra));
+    }
+  }
+
+  function brickRect(c, r) {
+    var bw = (W - SIDE * 2 - GAP * (COLS - 1)) / COLS;
+    var bh = 20;
+    return {
+      x: SIDE + c * (bw + GAP),
+      y: TOP + r * (bh + GAP),
+      w: bw, h: bh,
+      cx: SIDE + c * (bw + GAP) + bw / 2,
+      cy: TOP + r * (bh + GAP) + bh / 2,
+    };
+  }
+
+  function resetBricks() {
+    bricks = [];
+    aliveCount = COLS * ROWS;
+    for (var r = 0; r < ROWS; r++) {
+      var row = [];
+      for (var c = 0; c < COLS; c++) row.push({ alive: true });
+      bricks.push(row);
+    }
+  }
+
+  function resetBall() {
+    stuck = true;
+    paddle.x = W / 2 - paddle.w / 2;
+    ball.x = W / 2;
+    ball.y = paddleY() - ball.r - 2;
+    ball.vx = 0;
+    ball.vy = 0;
+  }
+
+  function paddleY() { return H - 40; }
+
+  // ---------- 4. 触摸控制 ----------
+  function moveTo(clientX) {
+    paddle.x = Math.max(0, Math.min(W - paddle.w, clientX - paddle.w / 2));
+  }
+  canvas.addEventListener('touchstart', function (e) {
+    e.preventDefault();
+    moveTo(e.touches[0].clientX);
+    if (stuck && !gameOver) launch();
+  }, { passive: false });
+  canvas.addEventListener('touchmove', function (e) {
+    e.preventDefault();
+    moveTo(e.touches[0].clientX);
+  }, { passive: false });
+  canvas.addEventListener('mousemove', function (e) { moveTo(e.clientX); });
+  canvas.addEventListener('mousedown', function () { if (stuck && !gameOver) launch(); });
+
+  function launch() {
+    stuck = false;
+    var side = Math.random() < 0.5 ? -1 : 1;
+    ball.vx = side * ball.speed * 0.45;
+    ball.vy = -ball.speed * 0.89;
+  }
+
+  // ---------- 5. 更新 ----------
+  function update(dt) {
+    // ★ 新：游戏结束后场景冻结（Flutter 会弹"再来一局"）
+    if (gameOver) return;
+
+    if (stuck) {
+      ball.x = paddle.x + paddle.w / 2;
+      ball.y = paddleY() - ball.r - 2;
+      return;
+    }
+
+    ball.x += ball.vx * dt;
+    ball.y += ball.vy * dt;
+
+    if (ball.x < ball.r)      { ball.x = ball.r;     ball.vx =  Math.abs(ball.vx); }
+    if (ball.x > W - ball.r)  { ball.x = W - ball.r; ball.vx = -Math.abs(ball.vx); }
+    if (ball.y < ball.r)      { ball.y = ball.r;     ball.vy =  Math.abs(ball.vy); }
+
+    // ★ 新：球掉出去 → 扣命 / 游戏结束
+    if (ball.y > H + ball.r * 2) {
+      lives--;
+      send('lives', { value: lives });
+      if (lives <= 0) {
+        gameOver = true;
+        send('gameover', { score: score });
+        return;
+      }
+      resetBall();
+      return;
+    }
+
+    // 挡板反弹
+    if (ball.vy > 0 &&
+        ball.y + ball.r >= paddleY() && ball.y - ball.r <= paddleY() + paddle.h &&
+        ball.x >= paddle.x - ball.r && ball.x <= paddle.x + paddle.w + ball.r) {
+      var hit = (ball.x - (paddle.x + paddle.w / 2)) / (paddle.w / 2);
+      hit = Math.max(-0.9, Math.min(0.9, hit));
+      var angle = hit * Math.PI * 0.35;
+      ball.vx = Math.sin(angle) * ball.speed;
+      ball.vy = -Math.abs(Math.cos(angle) * ball.speed);
+      ball.y = paddleY() - ball.r - 0.5;
+    }
+
+    // 砖块碰撞
+    for (var r = 0; r < ROWS; r++) {
+      for (var c = 0; c < COLS; c++) {
+        var b = bricks[r][c];
+        if (!b.alive) continue;
+        var rc = brickRect(c, r);
+
+        var overX = ball.r + rc.w / 2 - Math.abs(ball.x - rc.cx);
+        var overY = ball.r + rc.h / 2 - Math.abs(ball.y - rc.cy);
+        if (overX > 0 && overY > 0) {
+          b.alive = false;
+          aliveCount--;
+          score += 10;
+          send('score', { value: score });   // ★ 每次加分都同步给 Flutter
+
+          if (overX < overY) {
+            ball.vx = ball.x < rc.cx ? -Math.abs(ball.vx) : Math.abs(ball.vx);
+          } else {
+            ball.vy = ball.y < rc.cy ? -Math.abs(ball.vy) : Math.abs(ball.vy);
+          }
+
+          if (aliveCount === 0) {
+            score += 100;
+            send('score', { value: score });
+            level++;
+            ball.speed *= 1.1;
+            resetBricks();
+            resetBall();
+            return;
+          }
+        }
+      }
+    }
+  }
+
+  // ---------- 6. 画 ----------
+  function draw() {
+    vertexData.length = 0;
+
+    rect(0, 0, W, H, [0.063, 0.078, 0.122, 1]);
+    rect(0, H - 90, W, 90, [0.10, 0.13, 0.20, 0.6]);
+
+    for (var r = 0; r < ROWS; r++) {
+      for (var c = 0; c < COLS; c++) {
+        if (!bricks[r][c].alive) continue;
+        var rc = brickRect(c, r);
+        var col = ROW_COLORS[r];
+        rect(rc.x + 1, rc.y + 2, rc.w - 2, rc.h - 2, [col[0] * 0.4, col[1] * 0.4, col[2] * 0.4, 1]);
+        rect(rc.x + 1, rc.y, rc.w - 2, rc.h - 4, col);
+      }
+    }
+
+    rect(paddle.x, paddleY(), paddle.w, paddle.h, [0.20, 0.22, 0.28, 1]);
+    rect(paddle.x + 3, paddleY() - 2, paddle.w - 6, paddle.h, [0.62, 0.78, 0.98, 1]);
+
+    circle(ball.x, ball.y, ball.r + 3, [1, 1, 1, 0.25]);
+    circle(ball.x, ball.y, ball.r, [1, 0.95, 0.8, 1]);
+
+    // ★ 新：游戏结束后盖一层半透明暗幕
+    if (gameOver) rect(0, 0, W, H, [0, 0, 0, 0.55]);
+
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(vertexData), gl.DYNAMIC_DRAW);
+    gl.drawArrays(gl.TRIANGLES, 0, vertexData.length / FLOATS_PER);
+  }
+
+  // ---------- 7. 提示文字 ----------
+  var hud = document.getElementById('hud');
+  function updateHud() {
+    hud.textContent = stuck && !gameOver ? '点一下屏幕发球' : '';
+  }
+
+  // ---------- 8. 游戏循环 ----------
+  var last = performance.now();
+  function frame(now) {
+    var dt = Math.min((now - last) / 1000, 0.033);
+    last = now;
+    update(dt);
+    draw();
+    updateHud();
+    requestAnimationFrame(frame);
+  }
+
+  // ---------- 9. 开场 ----------
+  function resize() {
+    var dpr = window.devicePixelRatio || 1;
+    W = canvas.clientWidth;
+    H = canvas.clientHeight;
+    canvas.width = Math.round(W * dpr);
+    canvas.height = Math.round(H * dpr);
+    gl.viewport(0, 0, canvas.width, canvas.height);
+    paddle.x = Math.max(0, Math.min(W - paddle.w, (paddle.x || W / 2 - paddle.w / 2)));
+    resetBall();
+  }
+
+  window.addEventListener('resize', resize);
+  resize();
+  resetBricks();
+  requestAnimationFrame(frame);
+
+  // ★ 新：Flutter 的"再来一局"按钮会调用这个函数
+  function restartGame() {
+    score = 0;
+    lives = 3;
+    gameOver = false;
+    stuck = true;
+    level = 1;
+    ball.speed = BASE_SPEED;
+    resetBricks();
+    resetBall();
+    send('score', { value: score });
+    send('lives', { value: lives });
+  }
+  window.restartGame = restartGame;
+  </script>
+</body>
+</html>

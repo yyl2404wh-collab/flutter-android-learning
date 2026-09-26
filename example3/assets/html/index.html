@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+  <meta charset="UTF-8">
+  <!-- 手机屏幕适配：宽度=设备宽度，禁止缩放（玩起来更像 App） -->
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>课程 3 · 网页端</title>
+  <style>
+    /* 整页布局 */
+    html, body {
+      margin: 0;
+      height: 100%;
+      font-family: "Microsoft YaHei", sans-serif;
+      background: linear-gradient(160deg, #0f2027, #203a43, #2c5364);
+      color: #e8f1f5;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 14px;
+      text-align: center;
+      /* 禁止选中/长按菜单，更像原生 App */
+      user-select: none;
+      -webkit-user-select: none;
+    }
+    h1 { font-size: 22px; margin: 0; }
+    p  { font-size: 14px; opacity: 0.8; margin: 0 24px; }
+    #btn {
+      font-size: 16px;
+      padding: 12px 22px;
+      border: none;
+      border-radius: 24px;
+      color: #062b33;
+      background: #67e0c4;
+      box-shadow: 0 4px 14px rgba(0,0,0,0.35);
+    }
+    #btn:active { transform: scale(0.96); }
+    #log { font-size: 13px; color: #ffd166; min-height: 18px; }
+    /* Flutter 调用 flashFromFlutter() 时给整页加的高亮动画 */
+    body.flash { animation: glow 0.8s ease-out; }
+    @keyframes glow {
+      0%   { background: #67e0c4; }
+      100% { background: linear-gradient(160deg, #0f2027, #203a43, #2c5364); }
+    }
+  </style>
+</head>
+<body>
+  <h1>我是 WebView 里的网页</h1>
+  <p>你看到的这一整块屏幕，其实是一个内嵌浏览器。<br>
+     下面的按钮点一下，Flutter 那边就会收到消息。</p>
+
+  <!-- 网页 → Flutter 方向 -->
+  <button id="btn">点我 → 通知 Flutter 弹提示</button>
+
+  <!-- 显示最近一次通信的内容，方便观察 -->
+  <p id="log">（还没有和 Flutter 说过话）</p>
+
+  <script>
+    var clickCount = 0;
+    var log = document.getElementById('log');
+
+    // 网页按钮被点 → 通过消息通道发给 Flutter
+    // 通道名 vibeBridge 是 Dart 侧 addJavaScriptChannel('vibeBridge', ...) 定好的
+    document.getElementById('btn').addEventListener('click', function () {
+      clickCount = clickCount + 1;
+      if (window.vibeBridge && vibeBridge.postMessage) {
+        vibeBridge.postMessage('网页按钮被点了 ' + clickCount + ' 次！');
+        log.textContent = '已发消息给 Flutter（第 ' + clickCount + ' 次）';
+      } else {
+        // 没有通道：说明这个网页被直接当普通网页打开了（或跑在 Chrome 里）
+        log.textContent = '找不到 vibeBridge 通道，Flutter 收不到消息。';
+      }
+    });
+
+    // Flutter → 网页方向：Flutter 里的闪电按钮会调用这个函数
+    function flashFromFlutter() {
+      // 重新触发 CSS 动画的小技巧
+      document.body.classList.remove('flash');
+      void document.body.offsetWidth;
+      document.body.classList.add('flash');
+      log.textContent = 'Flutter 刚刚调用了我（flashFromFlutter）！';
+    }
+  </script>
+</body>
+</html>
