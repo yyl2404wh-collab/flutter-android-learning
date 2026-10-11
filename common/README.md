@@ -12,6 +12,7 @@
 | `run-example.bat` | 在指定案例工程上执行 `flutter run` |
 | `build-apk.bat` | 构建 Debug / Release APK，输出到 `build\app\outputs\flutter-apk\` |
 | `list-devices.bat` | 同时列出 AVD、adb 设备、`flutter devices` |
+| `clean-example.bat` | 删除 `android/`、`build/` 等生成的中间文件，把工程还原为初始（仅源码）状态；无参数清全部，或指定 `exampleN`（`--list` 仅预览） |
 
 > 所有 `.bat` 文件相互独立，但都依赖 `env.bat` 设置工具路径。在同一 cmd 会话中执行：
 >

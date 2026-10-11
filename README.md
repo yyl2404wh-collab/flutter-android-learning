@@ -51,6 +51,7 @@ common\bootstrap.bat
 flutter_vibe_examples\
 ├── README.md                ← 本文件（课程路线图）
 ├── TASKS.md                 ← 每课任务卡 + 全局提示词工具箱
+├── AGENTS.md                ← 给 AI 编程助手看的工作说明（Agent 打开本仓库时自动生效）
 ├── INSTALL.md               ← 下载 3 个软件 + bootstrap.bat 说明
 ├── example1\                ← 课程 1：环境与跑通空项目
 │   ├── run-emulator.bat     ← 一键在模拟器运行
@@ -66,6 +67,7 @@ flutter_vibe_examples\
     ├── run-example.bat      ← flutter run 通用入口
     ├── build-apk.bat        ← 构建 APK（给真机用）
     ├── list-devices.bat     ← 列出设备/AVD
+    ├── clean-example.bat    ← 一键清理生成文件、还原初始状态
     └── README.md
 ```
 
