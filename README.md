@@ -1,4 +1,4 @@
-# Flutter Vibe Coding 案例集
+# 基于Vibe Coding的安卓手机应用开发
 
 > 面向**零编程经验**学员的 Flutter + AI Vibe Coding 课程。
 > 每个案例都是一个**可以立刻跑起来**的 Flutter 工程，
