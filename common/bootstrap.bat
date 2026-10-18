@@ -9,6 +9,7 @@ rem      3) Commandline Tools      -> D:\Android\Sdk\cmdline-tools\
 rem      4) JDK 17+                -> auto-installed by this script
 rem
 rem  This script auto-completes the rest:
+rem    [0]   Configure Gradle Aliyun mirror (global ~/.gradle/init.gradle)
 rem    [1/7] Install JDK 17+ (auto-detect, or download Temurin)
 rem    [2/7] Fix cmdline-tools layout (require latest/bin/sdkmanager.bat)
 rem    [3/7] Accept Android SDK licenses (pre-write hash files)
@@ -28,8 +29,35 @@ echo   Flutter / Android dev environment setup
 echo ==========================================================
 echo.
 
-set "_CMDLINE=%ANDROID_HOME%\cmdline-tools"
+rem ------------------------------------------------------------
+rem  Configure Gradle Aliyun mirror (default for this machine)
+rem    Copy common\gradle\init.gradle to the user Gradle home so that
+rem    `flutter build` / `flutter run` resolve Maven / Google deps from
+rem    Aliyun first. This is a global setting (applies to every Gradle
+rem    build) and is NOT overwritten by `flutter create`.
+rem ------------------------------------------------------------
+echo Configuring Gradle Aliyun mirror ...
 set "_ERR="
+set "_GRADLE_HOME=%USERPROFILE%\.gradle"
+rem If %USERPROFILE% failed to expand, _GRADLE_HOME still contains '%'.
+rem In that case skip, otherwise we would create a literal "%_GRADLE_HOME%" dir.
+echo %_GRADLE_HOME% | findstr "%%" >nul
+if not errorlevel 1 (
+    echo [WARN] Could not resolve USERPROFILE; Aliyun Gradle mirror not installed.
+    set "_ERR=1"
+) else (
+    if not exist "%_GRADLE_HOME%" mkdir "%_GRADLE_HOME%"
+    copy /Y "%~dp0gradle\init.gradle" "%_GRADLE_HOME%\init.gradle" >nul
+    if exist "%_GRADLE_HOME%\init.gradle" (
+        echo       Wrote %_GRADLE_HOME%\init.gradle
+    ) else (
+        echo [WARN] Could not write Gradle init script. Aliyun mirror will not apply.
+        set "_ERR=1"
+    )
+)
+echo.
+
+set "_CMDLINE=%ANDROID_HOME%\cmdline-tools"
 
 rem ------------------------------------------------------------
 rem  Step 1: ensure JDK 17+ (auto-detect, or download Temurin 17)

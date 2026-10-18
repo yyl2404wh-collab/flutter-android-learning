@@ -40,6 +40,8 @@ vibe_flutter\
 - Android SDK：`D:\Android\Sdk`
 - JDK 17：自动探测，或 `D:\Android\jdk-17`
 
+学员手动下载的只有两项（其余由 `bootstrap.bat` 自动处理）：Android 命令行工具（`D:\Android\Sdk\cmdline-tools\`）、Flutter SDK（`D:\Android\FlutterSDK`）。Chrome 可选。完整步骤见 [`INSTALL.md`](./INSTALL.md)。
+
 **关键规则：任何 flutter/adb/emulator 命令前，必须先让当前 cmd 会话加载环境。**
 两种等价做法：
 

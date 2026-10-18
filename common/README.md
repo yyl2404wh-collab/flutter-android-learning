@@ -6,7 +6,8 @@
 
 | 文件 | 用途 |
 |------|------|
-| `env.bat` | 把 Flutter / Android 工具加入当前 cmd 会话 PATH，并设置 `ANDROID_HOME` / `FLUTTER_HOME` |
+| `env.bat` | 把 Flutter / Android 工具加入当前 cmd 会话 PATH，并设置 `ANDROID_HOME` / `FLUTTER_HOME`；同时设置国内镜像 `FLUTTER_STORAGE_BASE_URL=https://storage.flutter-io.cn` 与 `PUB_HOSTED_URL=https://pub.flutter-io.cn` |
+| `gradle/init.gradle` | 全局 Gradle 初始化脚本（Aliyun 镜像前置），由 `bootstrap.bat` 拷贝到 `%USERPROFILE%\.gradle\init.gradle`；改镜像请改这里，不要改用户目录那份 |
 | `setup-example.bat` | 用 `flutter create` 生成 `android/` 等平台目录，并恢复本目录预设的源码 |
 | `start-emulator.bat` | 一键启动 Android 模拟器（支持 `--list` 查看） |
 | `run-example.bat` | 在指定案例工程上执行 `flutter run` |

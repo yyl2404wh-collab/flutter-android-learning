@@ -9,15 +9,14 @@
 
 ## 在开始之前
 
-请确认你电脑上已经下载并解压了这三个东西：
+请确认你电脑上已经下载并解压了**两类**东西（Chrome 可选，JDK 会自动装）：
 
 | 软件 | 默认路径 |
 |------|---------|
-| Android SDK | `D:\Android\Sdk` |
-| Commandline Tools | `D:\Android\Sdk\cmdline-tools\` |
+| Android 命令行工具（command-line tools） | `D:\Android\Sdk\cmdline-tools\` |
 | Flutter SDK | `D:\Android\FlutterSDK` |
 
-> 如果你装在别的位置，请编辑 [`common\env.bat`](../common/env.bat) 顶部那两个路径。
+如果你装在别的位置，请编辑 [`common\env.bat`](../common/env.bat) 顶部那两个路径。
 
 ## 一步一步做
 
@@ -26,7 +25,7 @@
 打开 `cmd`，进入本工作区：
 
 ```cmd
-cd /d D:\Projects\Misc\AnyTest\flutter_vibe_examples
+cd /d D:\Projects\Misc\AnyTest\vibe_flutter
 common\bootstrap.bat
 ```
 

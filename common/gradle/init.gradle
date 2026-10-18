@@ -1,0 +1,62 @@
+// Global Gradle init script -- prefer Alibaba Cloud (Aliyun) mirrors.
+//
+// Why: in mainland China the default Google / Maven Central endpoints are
+// often unreachable, so `flutter build` / `flutter run` fail to resolve the
+// Android Gradle Plugin, Kotlin, and app dependencies. This script prepends
+// the Aliyun mirrors so they are tried first, while keeping Google / Maven
+// Central / Gradle Plugin Portal as fallbacks.
+//
+// IMPORTANT: the Flutter Gradle plugin enforces
+//   RepositoriesMode.FAIL_ON_PROJECT_REPOS
+// in its own settings, so we must NOT add repositories at the project level
+// (no `allprojects { repositories {...} }`). Instead we configure
+// `dependencyResolutionManagement` with PREFER_SETTINGS, which makes the
+// settings repositories authoritative and ignores project-level repos.
+//
+// Flutter engine artifacts (io.flutter:flutter_embedding_*) only live on
+// storage.googleapis.com/download.flutter.io. The Flutter Gradle plugin points
+// there via the FLUTTER_STORAGE_BASE_URL env var; common\env.bat sets it to the
+// official China mirror (https://storage.flutter-io.cn), so the engine repo
+// below resolves from the mirror too.
+//
+// Keep this file plain ASCII (no Chinese in comments) to avoid codepage issues.
+
+import org.gradle.api.initialization.resolve.RepositoriesMode
+
+def aliyunOnly(repos) {
+    repos.maven { url 'https://maven.aliyun.com/repository/google' }
+    repos.maven { url 'https://maven.aliyun.com/repository/public' }
+    repos.maven { url 'https://maven.aliyun.com/repository/gradle-plugin' }
+}
+
+def flutterEngineRepoUrl() {
+    def v = System.getenv('FLUTTER_STORAGE_BASE_URL')
+    if (v == null || v.isEmpty()) {
+        v = 'https://storage.googleapis.com'
+    }
+    return v.endsWith('/') ? v + 'download.flutter.io' : v + '/download.flutter.io'
+}
+
+// beforeSettings runs BEFORE settings.gradle.kts is evaluated, so the
+// pluginManagement repositories below are in effect when the `plugins {}`
+// block (Android Gradle Plugin, Kotlin, Flutter plugin loader) is resolved.
+beforeSettings { settings ->
+    settings.pluginManagement {
+        repositories {
+            aliyunOnly(repositories)
+            google()
+            mavenCentral()
+            gradlePluginPortal()
+        }
+    }
+
+    settings.dependencyResolutionManagement {
+        repositoriesMode.set(RepositoriesMode.PREFER_SETTINGS)
+        repositories {
+            aliyunOnly(repositories)
+            maven { url flutterEngineRepoUrl() }
+            google()
+            mavenCentral()
+        }
+    }
+}

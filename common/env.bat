@@ -25,6 +25,13 @@ set "FLUTTER_HOME=%_FLUTTER_HOME%"
 set "ANDROID_HOME=%_ANDROID_HOME%"
 set "ANDROID_SDK_ROOT=%_ANDROID_HOME%"
 
+rem China network mirrors (keep reachable when googleapis.com is blocked).
+rem Flutter engine artifacts only live on storage.googleapis.com, so point the
+rem engine download base at the official China mirror. PUB_HOSTED_URL mirrors
+rem pub.dev for `flutter pub get`.
+set "FLUTTER_STORAGE_BASE_URL=https://storage.flutter-io.cn"
+set "PUB_HOSTED_URL=https://pub.flutter-io.cn"
+
 rem Try to find an installed JDK 17+ on the system (silent, no download).
 rem stdout of find-java.ps1 carries ONLY the JAVA_HOME path (nothing else).
 set "_JAVA_HOME="
