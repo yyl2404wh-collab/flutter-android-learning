@@ -63,6 +63,10 @@ if exist "%_BAK%\README.md"             copy /Y "%_BAK%\README.md"             "
 if exist "%_BAK%\.gitignore"            copy /Y "%_BAK%\.gitignore"            ".gitignore" >nul
 rmdir /S /Q "%_BAK%" >nul 2>&1
 
+rem Windows + WebView plugins: avoid the Kotlin incremental cache error
+rem seen when the Pub cache and the project are on different drives.
+call "%~dp0fix-kotlin-cache.bat" "%CD%"
+
 echo [setup-example] Running flutter pub get ...
 call flutter pub get
 set "_ERR=%ERRORLEVEL%"

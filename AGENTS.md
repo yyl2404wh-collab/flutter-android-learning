@@ -78,6 +78,9 @@ cmd /c "cd exampleN && call ..\common\env.bat >nul && flutter analyze"
    ```
 
    当前 example2~7 的 `android\gradle.properties` 已含此规避项；若 `android\` 被重新生成而构建再次报上述错误，按此重加即可。
+   **现已自动化**：`common\fix-kotlin-cache.bat` 会在 `setup-example.bat`、`run-example.bat`、
+   `build-apk.bat` 以及每个 `exampleN\run-emulator.bat` 中被调用，自动追加上述两行。
+   典型触发条件是 Pub 缓存在 C:、工程在 D:（报错含 `this and base files have different roots`）。
 
 > **还原工程到初始状态**：`common\clean-example.bat [exampleN]` 会删掉
 > `android/` `build/` 等全部生成物（保留 `lib/ test/ assets/ pubspec.yaml`

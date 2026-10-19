@@ -44,6 +44,9 @@ if errorlevel 1 (
     exit /b 1
 )
 
+rem Windows + WebView plugins: avoid the Kotlin incremental cache error.
+call "%~dp0fix-kotlin-cache.bat" "%CD%"
+
 echo [run-example] flutter pub get ...
 call flutter pub get
 if errorlevel 1 (

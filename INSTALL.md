@@ -289,6 +289,20 @@ A：先看下表，仓库已经自动处理了大部分网络依赖：
 想临时关闭镜像（比如换到能直连 Google 的网络）：把 `env.bat` / `env.sh` 里那两行注释掉，
 并删除或改名用户目录的 `.gradle/init.gradle` 即可。
 
+**Q：Windows 构建时报 `Could not close incremental caches ... different roots`？**
+A：这是 Kotlin 增量编译在 **Pub 缓存在 C:、工程在 D:** 时的已知问题，
+不是课程代码错误。仓库里的 `setup-example.bat`、`run-example.bat`、`build-apk.bat`
+以及每个 `exampleN\run-emulator.bat` 都会调用 `common\fix-kotlin-cache.bat`，
+自动向 `android\gradle.properties` 追加：
+
+```properties
+kotlin.compiler.execution.strategy=in-process
+kotlin.incremental=false
+```
+
+如果之前已经产生了损坏的缓存，先执行一次 `flutter clean`（或直接删除
+`exampleN\build` 目录），再重新运行即可。
+
 **Q：模拟器硬件加速不可用？**
 A：
 - Windows：进 BIOS 开启 `VT-x`（Intel）或 `SVM`（AMD）；还可在"启用或关闭 Windows 功能"中打开 **Hyper-V** 或 **Windows Hypervisor Platform**。

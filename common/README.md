@@ -11,6 +11,7 @@
 | `install-jdk.sh` | Linux / macOS 辅助脚本：找不到 JDK 17+ 时自动下载 Temurin 17 到 `~/Android/jdk-17` |
 | `fix-cmdline-tools.sh` | Linux / macOS 辅助脚本：把 `cmdline-tools/*` 整理成 `cmdline-tools/latest/` 布局 |
 | `prefetch-gradle.ps1` | Windows 辅助脚本：直连 `services.gradle.org` 不可用时，把 Flutter 模板所需的 Gradle 发行包从腾讯云/华为云镜像预取到用户 Gradle 缓存（不修改工程文件） |
+| `fix-kotlin-cache.bat` | Windows 辅助脚本：向 `android\gradle.properties` 追加 `kotlin.incremental=false` 等规避项，解决 Pub 缓存在 C:、工程在 D: 时的 Kotlin 增量缓存错误（由 setup/run/build 自动调用） |
 | `show-doctor.ps1` | Windows 辅助脚本：运行 `flutter doctor`，把 Chrome / Visual Studio / 桌面工具链等**可选**项显示为 `[!]` 而不是红色 `[X]` |
 | `doctor.bat` / `show-doctor.sh` | 友好版 `flutter doctor`：可选检查显示为 `[!]`，只有 Android toolchain 必须通过 |
 | `gradle/init.gradle` | 全局 Gradle 初始化脚本（Aliyun 镜像前置），由 bootstrap 拷贝到用户 Gradle 目录（Windows `%USERPROFILE%\.gradle\init.gradle`，Linux `~/.gradle/init.gradle`）；改镜像请改这里，不要改用户目录那份 |

@@ -13,6 +13,8 @@ setlocal
 call "%~dp0..\common\env.bat"
 
 pushd "%~dp0"
+rem Windows + WebView plugins: avoid the Kotlin incremental cache error.
+call "%~dp0..\common\fix-kotlin-cache.bat" "%CD%"
 echo.
 echo [run-emulator] Current device list:
 call flutter devices

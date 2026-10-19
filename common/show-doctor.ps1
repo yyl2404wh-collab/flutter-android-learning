@@ -10,16 +10,43 @@
 #      Linux toolchain   -> only needed for Linux desktop apps
 #      Xcode / CocoaPods -> only needed for iOS / macOS apps
 #
-#  All other checks are printed unchanged.
+#  IMPORTANT (Windows encoding):
+#      Flutter writes UTF-8. Windows PowerShell 5.1 normally decodes
+#      native command output with the console code page (GBK on a
+#      zh-CN system), which turns [OK] into mojibake. We run the
+#      command through cmd.exe and decode its stdout as UTF-8
+#      explicitly, then print console-safe [v] / [X] symbols.
 #
-#  USAGE (called by bootstrap.bat):
+#  USAGE (called by bootstrap.bat / doctor.bat):
 #      powershell -NoProfile -ExecutionPolicy Bypass -File show-doctor.ps1
 # ============================================================
 
 $ErrorActionPreference = 'Continue'
 $ProgressPreference = 'SilentlyContinue'
 
-$lines = @(& flutter doctor 2>&1)
+function Get-DoctorLines {
+    $shell = $env:ComSpec
+    if (-not $shell) { $shell = 'cmd.exe' }
+    $psi = New-Object System.Diagnostics.ProcessStartInfo
+    $psi.FileName = $shell
+    $psi.Arguments = '/d /c flutter doctor 2>&1'
+    $psi.UseShellExecute = $false
+    $psi.CreateNoWindow = $true
+    $psi.RedirectStandardOutput = $true
+    $psi.RedirectStandardError = $false
+    $psi.StandardOutputEncoding = [System.Text.Encoding]::UTF8
+    $p = [System.Diagnostics.Process]::Start($psi)
+    $text = $p.StandardOutput.ReadToEnd()
+    $p.WaitForExit()
+    return @($text -split '\r?\n')
+}
+
+$checkMark = [string]([char]0x2713)
+$heavyCheck = [string]([char]0x2714)
+$altCheck = [string]([char]0x221A)
+$crossMark = [string]([char]0x2717)
+
+$lines = Get-DoctorLines
 $skipDetails = $false
 $hardFail = $false
 
@@ -68,7 +95,11 @@ foreach ($raw in $lines) {
         continue
     }
 
-    Write-Output $line
+    # Print console-safe symbols: check mark -> v-like sqrt sign, cross -> X.
+    $safe = $line.Replace($checkMark, $altCheck)
+    $safe = $safe.Replace($crossMark, 'X')
+    $safe = $safe.Replace($heavyCheck, $altCheck)
+    Write-Output $safe
 }
 
 Write-Output ''
