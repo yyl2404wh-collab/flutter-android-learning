@@ -86,12 +86,24 @@ if ($env:JAVA_HOME) { $candidates.Add($env:JAVA_HOME) }
 
 Say "[install-jdk] $($candidates.Count) candidate path(s) to check"
 $detected = $null
+$detectedVer = 0
 foreach ($cand in $candidates) {
     $javaExe = Join-Path $cand 'bin\java.exe'
+    $javacExe = Join-Path $cand 'bin\javac.exe'
     if (-not (Test-Path -LiteralPath $javaExe)) { continue }
+    # Android builds need a full JDK, not a JRE.
+    if (-not (Test-Path -LiteralPath $javacExe)) {
+        Say "[install-jdk]   $cand -> no javac.exe, skipped"
+        continue
+    }
     $ver = Get-JavaMajorVersion $javaExe
     Say "[install-jdk]   $cand -> Java $ver"
-    if ($ver -ge 17 -and -not $detected) { $detected = $cand }
+    # Prefer the smallest major >= 17 (17 / 21): some Gradle versions
+    # used by older Flutter do not run on newer JDKs such as 25.
+    if ($ver -ge 17 -and (-not $detected -or $ver -lt $detectedVer)) {
+        $detected = $cand
+        $detectedVer = $ver
+    }
 }
 
 if ($detected) {

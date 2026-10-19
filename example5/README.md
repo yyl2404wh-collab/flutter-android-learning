@@ -18,6 +18,10 @@
 球撞碎砖块加分，清空一波砖自动进入下一关（球会提速）。
 左上角 HUD 实时显示 **FPS**，让你亲眼验证游戏循环的帧率。
 
+> **Linux 用户**：下文 `.bat` 命令换成同名 `.sh`，例如
+> `common\setup-example.bat example5` → `bash common/setup-example.sh example5`，
+> `example5\run-emulator.bat` → `bash example5/run-emulator.sh`。
+
 ## 在开始之前
 
 - 完成课程 1~4（本课会继续用到 WebView）。

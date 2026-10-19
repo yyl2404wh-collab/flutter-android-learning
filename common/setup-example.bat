@@ -35,7 +35,9 @@ if errorlevel 1 (
 )
 
 rem Already initialized? Skip flutter create but still run pub get.
-if exist "android\app\build.gradle" if exist "web\index.html" goto :pub_get
+rem NOTE: newer Flutter templates generate build.gradle.kts, so check
+rem       the android\app directory instead of a specific gradle file.
+if exist "android\app" if exist "web\index.html" goto :pub_get
 
 rem Back up course-specific files (flutter create will overwrite them)
 set "_BAK=%TEMP%\flutter_vibe_setup_%RANDOM%"

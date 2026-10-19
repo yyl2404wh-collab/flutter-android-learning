@@ -16,6 +16,10 @@ idle（还没开始）
 > 成功时按你的描述"算"出一张 SVG 画。**异步和状态处理是真的**——
 > 学完把模拟部分换成真正的 API 调用，界面代码一行不用改。
 
+> **Linux 用户**：下文 `.bat` 命令换成同名 `.sh`，例如
+> `common\setup-example.bat example4` → `bash common/setup-example.sh example4`，
+> `example4\run-emulator.bat` → `bash example4/run-emulator.sh`。
+
 ## 在开始之前
 
 完成课程 1~3（本课会继续用到 WebView 和 JS 通信）。

@@ -19,6 +19,17 @@ set "_PROJ=%~1"
 if "%_PROJ%"=="" set "_PROJ=."
 shift
 
+rem Collect the remaining arguments for flutter run.
+rem NOTE: %* is NOT affected by shift, so it still contains the
+rem       project directory. Rebuild the argument list manually.
+set "_ARGS="
+:collect_args
+if "%~1"=="" goto :args_done
+set "_ARGS=%_ARGS% "%~1""
+shift
+goto :collect_args
+:args_done
+
 for %%I in ("%_PROJ%") do set "_ABS=%%~fI"
 
 if not exist "%_ABS%\pubspec.yaml" (
@@ -40,8 +51,8 @@ if errorlevel 1 (
     exit /b 1
 )
 
-echo [run-example] flutter run %*
-call flutter run %*
+echo [run-example] flutter run%_ARGS%
+call flutter run%_ARGS%
 set "_ERR=%ERRORLEVEL%"
 popd
 exit /b %_ERR%

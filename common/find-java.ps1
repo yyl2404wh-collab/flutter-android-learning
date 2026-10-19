@@ -62,7 +62,13 @@ function Test-JdkCandidate {
     param([string]$dir)
     if (-not $dir) { return }
     $javaExe = Join-Path $dir 'bin\java.exe'
+    $javacExe = Join-Path $dir 'bin\javac.exe'
     if (-not (Test-Path -LiteralPath $javaExe)) { return }
+    # Android builds need a full JDK, not a JRE.
+    if (-not (Test-Path -LiteralPath $javacExe)) {
+        Say "  [find-java] candidate: $dir -> no javac.exe, skipped"
+        return
+    }
     $ver = Get-JavaMajorVersion $javaExe
     Say "  [find-java] candidate: $dir -> Java $ver"
     if ($ver -ge 17) {
@@ -87,7 +93,8 @@ foreach ($dir in ($env:Path -split ';')) {
     if (-not $dir) { continue }
     if ($dir -notmatch '[\\/]$') { $dir = "$dir\" }
     $javaExe = "$($dir)java.exe"
-    if (Test-Path -LiteralPath $javaExe) {
+    $javacExe = "$($dir)javac.exe"
+    if ((Test-Path -LiteralPath $javaExe) -and (Test-Path -LiteralPath $javacExe)) {
         $jdkRoot = Split-Path $dir -Parent
         $ver = Get-JavaMajorVersion $javaExe
         Say "  [find-java] PATH hit: $javaExe -> Java $ver"
@@ -104,7 +111,9 @@ if ($env:JAVA_HOME) {
 }
 
 if ($found.Count -gt 0) {
-    $best = $found | Sort-Object Version -Descending | Select-Object -First 1
+    # Prefer the smallest major version >= 17 (17 / 21), because some
+    # Gradle versions used by older Flutter do not run on e.g. JDK 25.
+    $best = $found | Sort-Object Version | Select-Object -First 1
     Say "[find-java] FOUND: $($best.Path) (Java $($best.Version))"
     # The ONLY stdout line:
     Write-Output $best.Path

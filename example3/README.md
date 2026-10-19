@@ -13,6 +13,10 @@ Flutter 按钮 ──(runJavaScript)──> 网页执行 JS 函数 flashFromFlut
 > 都是"WebView 里的网页 + WebGL 画的画面"。
 > 先学会"两边怎么传话"，后面才能"把分数传回 Flutter"。
 
+> **Linux 用户**：下文 `.bat` 命令换成同名 `.sh`，例如
+> `common\setup-example.bat example3` → `bash common/setup-example.sh example3`，
+> `example3\run-emulator.bat` → `bash example3/run-emulator.sh`。
+
 ## 在开始之前
 
 - 完成课程 1（环境已跑通）、建议完成课程 2。

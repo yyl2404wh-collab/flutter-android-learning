@@ -7,16 +7,26 @@
 
 > 这个课程的重点不是写代码，而是验证你的开发环境是好的。
 
+> **Linux 用户**：下文所有 Windows 命令换成同名 `.sh` 即可，其余步骤完全相同：
+> `common\bootstrap.bat` → `bash common/bootstrap.sh`；
+> `common\setup-example.bat example1` → `bash common/setup-example.sh example1`；
+> `common\start-emulator.bat` → `bash common/start-emulator.sh`；
+> `example1\run-emulator.bat` → `bash example1/run-emulator.sh`；
+> `example1\run-chrome.bat` → `bash example1/run-chrome.sh`。
+> 环境变量用 `source common/env.sh` 加载。
+
 ## 在开始之前
 
 请确认你电脑上已经下载并解压了**两类**东西（Chrome 可选，JDK 会自动装）：
 
-| 软件 | 默认路径 |
-|------|---------|
-| Android 命令行工具（command-line tools） | `D:\Android\Sdk\cmdline-tools\` |
-| Flutter SDK | `D:\Android\FlutterSDK` |
+| 软件 | Windows 默认路径 | Linux 默认路径 |
+|------|-----------------|----------------|
+| Android 命令行工具（command-line tools） | `D:\Android\Sdk\cmdline-tools\` | `~/Android/Sdk/cmdline-tools/` |
+| Flutter SDK | `D:\Android\FlutterSDK` | `~/Android/FlutterSDK` |
 
-如果你装在别的位置，请编辑 [`common\env.bat`](../common/env.bat) 顶部那两个路径。
+如果你装在别的位置：
+- Windows：编辑 [`common\env.bat`](../common/env.bat) 顶部那两个路径。
+- Linux：运行前设置 `export VIBE_ANDROID_HOME=...` / `export VIBE_FLUTTER_HOME=...`（见 `INSTALL.md`）。
 
 ## 一步一步做
 

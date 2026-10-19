@@ -9,13 +9,13 @@ rem      3) Commandline Tools      -> D:\Android\Sdk\cmdline-tools\
 rem      4) JDK 17+                -> auto-installed by this script
 rem
 rem  This script auto-completes the rest:
-rem    [0]   Configure Gradle Aliyun mirror (global ~/.gradle/init.gradle)
+rem    [0]   Configure Gradle mirror + pre-fetch Gradle distribution
 rem    [1/7] Install JDK 17+ (auto-detect, or download Temurin)
 rem    [2/7] Fix cmdline-tools layout (require latest/bin/sdkmanager.bat)
 rem    [3/7] Accept Android SDK licenses (pre-write hash files)
-rem    [4/7] Install platforms;android-34 / build-tools;34.0.0 / system-image
+rem    [4/7] Install platform-tools / emulator / platforms / build-tools / image
 rem    [5/7] Create emulator flutter_avd
-rem    [6/7] Enable Flutter Web
+rem    [6/7] Point Flutter at this SDK, then enable Flutter Web
 rem    [7/7] Run flutter doctor for verification
 rem
 rem  USAGE: double-click common\bootstrap.bat, or run it from cmd.
@@ -55,6 +55,17 @@ if not errorlevel 1 (
         set "_ERR=1"
     )
 )
+echo.
+
+rem ------------------------------------------------------------
+rem  Pre-fetch the Gradle distribution
+rem    The Gradle wrapper always downloads from services.gradle.org,
+rem    which is often unreachable in mainland China.  Download the
+rem    same zip from a mirror into the wrapper cache so the wrapper
+rem    finds it locally and never touches the network.
+rem ------------------------------------------------------------
+echo Pre-fetching Gradle distribution ...
+powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0prefetch-gradle.ps1"
 echo.
 
 set "_CMDLINE=%ANDROID_HOME%\cmdline-tools"
@@ -122,16 +133,41 @@ echo.
 
 rem ------------------------------------------------------------
 rem  Step 4: install required SDK components
-rem    Flutter 3.x defaults: compileSdk=34 / targetSdk=34
+rem    Older Flutter templates use compileSdk 34; current Flutter
+rem    (3.4x) uses compileSdk 36.  Install both so either SDK works.
+rem    platform-tools (adb) and emulator are required by the run
+rem    scripts and are NOT pulled in by the system image alone.
 rem    NOTE: must use `call` - invoking a .bat without `call` never
 rem          returns control to this script.
 rem ------------------------------------------------------------
 echo [4/7] Installing Android platform and build tools ...
 echo       (First-time install: 3~10 minutes, please wait)
-call "%_CMDLINE%\latest\bin\sdkmanager.bat" "platforms;android-34" "build-tools;34.0.0" "system-images;android-34;google_apis;x86_64"
+rem Install what current Flutter (3.4x) validates FIRST, in its own call.
+rem If the SDK repository is unreachable this fails early with a clear
+rem error instead of being mixed with the optional legacy packages.
+rem --sdk_root makes the target SDK explicit (Flutter's own validation
+rem also honours `flutter config --android-sdk`; see step 6).
+call "%_CMDLINE%\latest\bin\sdkmanager.bat" --sdk_root="%ANDROID_HOME%" "platform-tools" "emulator" "platforms;android-36" "build-tools;36.0.0"
 if errorlevel 1 (
-    echo [WARN] Component install failed. See log above. Manual retry:
-    echo        call "%_CMDLINE%\latest\bin\sdkmanager.bat" "platforms;android-34" "build-tools;34.0.0" "system-images;android-34;google_apis;x86_64"
+    echo [WARN] Could not install platform-tools / emulator / platform 36.
+    echo        Manual retry. Use --proxy if dl.google.com is blocked:
+    echo        call "%_CMDLINE%\latest\bin\sdkmanager.bat" --sdk_root="%ANDROID_HOME%" "platform-tools" "emulator" "platforms;android-36" "build-tools;36.0.0"
+    set "_ERR=1"
+)
+
+rem Legacy packages for older Flutter templates. Not fatal if unavailable.
+call "%_CMDLINE%\latest\bin\sdkmanager.bat" --sdk_root="%ANDROID_HOME%" "platforms;android-34" "build-tools;34.0.0" "system-images;android-34;google_apis;x86_64"
+if errorlevel 1 (
+    echo [WARN] Could not install Android 34 / emulator system image.
+    set "_ERR=1"
+)
+
+rem Verify the package that Flutter 3.4x requires for `flutter doctor`.
+if not exist "%ANDROID_HOME%\platforms\android-36" (
+    echo [ERROR] platforms;android-36 is still missing after install.
+    echo         Common causes: dl.google.com unreachable, or an outdated
+    echo         cmdline-tools that does not know android-36.
+    echo         Update cmdline-tools, then re-run common\bootstrap.bat.
     set "_ERR=1"
 )
 echo.
@@ -169,9 +205,13 @@ if "%_AVD_EXISTS%"=="1" (
 echo.
 
 rem ------------------------------------------------------------
-rem  Step 6: enable Flutter Web (for Chrome run)
+rem  Step 6: make Flutter use this SDK, then enable Flutter Web
+rem    `flutter config --android-sdk` takes precedence over
+rem    ANDROID_HOME, so a stale value from an older setup cannot
+rem    make `flutter doctor` inspect a different SDK folder.
 rem ------------------------------------------------------------
-echo [6/7] Enabling Flutter Web ...
+echo [6/7] Pointing Flutter at the SDK and enabling Web ...
+call flutter config --android-sdk "%ANDROID_HOME%"
 call flutter config --enable-web
 echo.
 
@@ -189,7 +229,9 @@ echo.
 (for /l %%i in (1,1,20) do @echo y)>"%TEMP%\flutter_vibe_yes.txt"
 call flutter doctor --android-licenses <"%TEMP%\flutter_vibe_yes.txt" >nul 2>&1
 del "%TEMP%\flutter_vibe_yes.txt" >nul 2>&1
-call flutter doctor
+rem show-doctor.ps1 prints optional checks (Chrome / Visual Studio /
+rem desktop toolchains) as [!] instead of a red [X].
+powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0show-doctor.ps1"
 
 echo.
 echo ==========================================================

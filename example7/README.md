@@ -14,6 +14,10 @@
 **玩法**：黑先白后，点交叉点落子；五颗同色连成一线即胜——
 胜方五连棋子会被红光标出，Flutter 弹窗宣布结果，可"再来一局"。
 
+> **Linux 用户**：下文 `.bat` 命令换成同名 `.sh`，例如
+> `common\setup-example.bat example7` → `bash common/setup-example.sh example7`，
+> `example7\run-emulator.bat` → `bash example7/run-emulator.sh`。
+
 ## 在开始之前
 
 完成课程 1~6。

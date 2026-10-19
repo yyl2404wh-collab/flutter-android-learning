@@ -11,6 +11,10 @@
 > 课程 1 里的计数器是 `flutter create` 自动生成的；
 > 这次是我们自己描述出来的界面。
 
+> **Linux 用户**：下文 `.bat` 命令换成同名 `.sh`，例如
+> `common\setup-example.bat example2` → `bash common/setup-example.sh example2`，
+> `example2\run-emulator.bat` → `bash example2/run-emulator.sh`。
+
 ## 在开始之前
 
 确认你已经完成了[课程 1](../example1/README.md)（环境已跑通）。

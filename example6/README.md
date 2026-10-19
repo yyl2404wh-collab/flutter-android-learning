@@ -20,6 +20,10 @@
 - 黑色炸弹掉进篮子 → **扣 1 条命**（共 3 条，爆炸特效）
 - 分数越高，掉得越快、越密；命扣光 → Flutter 弹"游戏结束"
 
+> **Linux 用户**：下文 `.bat` 命令换成同名 `.sh`，例如
+> `common\setup-example.bat example6` → `bash common/setup-example.sh example6`，
+> `example6\run-emulator.bat` → `bash example6/run-emulator.sh`。
+
 ## 在开始之前
 
 完成课程 1~5（本课继续用 WebView + WebGL 主场景）。

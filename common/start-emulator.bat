@@ -42,6 +42,14 @@ if "%_AVD%"=="" (
     exit /b 1
 )
 
+rem No-op when an emulator is already running.
+adb devices 2>nul | findstr /R /C:"^emulator-[0-9]" | findstr /C:"device" >nul
+if not errorlevel 1 (
+    echo [emulator] An emulator is already running. Skipping launch.
+    adb devices
+    exit /b 0
+)
+
 echo [emulator] Starting AVD: %_AVD%
 echo [emulator] Hint: first boot is slow (5~15 minutes). Wait for the emulator
 echo            to fully boot before flutter run can detect it.
