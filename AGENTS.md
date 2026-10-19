@@ -89,6 +89,24 @@ cmd /c "cd exampleN && call ..\common\env.bat >nul && flutter analyze"
 
 2. **WebView API**：本机解析的 `webview_flutter` 版本要求命名参数 `WebViewWidget(controller: ...)`，不要写成位置参数。
 
+### Agent 在本机启动/运行示例的要点（Windows，重要）
+
+本机 shell 是 PowerShell；Agent 要"开一个独立窗口跑 `flutter run`"时，**必须用 PowerShell 的 `Start-Process`**，不要用 `cmd /c "start \"title\" cmd /k \"...\""` —— 后者在本机会报 `系统找不到指定的路径`（start 的标题/引号解析有坑，已实测失败）。
+
+- **先生成平台目录**：example 目录只签入源码（`lib/ assets/ test/ pubspec.yaml`），不含 `android/`。首次运行前必须先：
+  ```cmd
+  call common\setup-example.bat example3
+  ```
+  否则 `flutter run` 会报 `AndroidManifest.xml could not be found`。
+- **可靠的运行命令**（已实测可用，独立窗口 + 日志）：
+  ```powershell
+  powershell -NoProfile -Command "Start-Process cmd -ArgumentList '/k', 'cd /d D:\Projects\Misc\AnyTest\vibe_flutter\example3 && call ..\common\env.bat >nul && call ..\common\fix-kotlin-cache.bat \"%CD%\" >nul && flutter pub get && flutter run -d emulator-5554 > D:\Projects\Misc\AnyTest\vibe_flutter\example3_run.log 2>&1'"
+  ```
+  - `run-example.bat` 的**第一个位置参数是工程目录**。直接写 `run-example.bat -d emulator-5554` 会把 `-d` 当成工程目录而报错；传裸 `.` 还会触发 cmd 语法错误 `此时不应有 .`。要么 `run-example.bat example3 -d emulator-5554`（从仓库根），要么像上面那样直接调 `flutter` 命令绕过它。
+  - 日志写文件后可用 `Get-Content <log> -Tail N` 轮询进度；前台 Activity 用 `adb -s emulator-5554 shell dumpsys window | findstr mCurrentFocus` 确认。
+- **PowerShell 外层会先做变量展开**：在 `powershell -Command "..."` 的引号串里写 `$var`/`$_` 会被外层提前求值（变成空），导致脚本逻辑错乱。命令里尽量不写 PowerShell 变量，改用 cmd/adb 原生命令做检查。
+- 模拟器用 `common\start-emulator.bat`（非阻塞，已运行则跳过）；首次启动慢，等 `adb devices` 出现 `emulator-5554 device` 再 `flutter run`。
+
 ## 验证命令（改完任何代码，按需跑这些）
 
 在目标工程目录内：
