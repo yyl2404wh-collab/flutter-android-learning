@@ -118,7 +118,13 @@ class _GameSyncPageState extends State<GameSyncPage> {
           actions: [
             TextButton(
               onPressed: () {
-                // 通知游戏重置（Flutter → 网页方向）
+                // Flutter 自己的状态也要归零，不然下一局结束时不会再弹窗。
+                setState(() {
+                  _score = 0;
+                  _lives = 3;
+                  _gameOver = false;
+                });
+                // 再通知网页重置游戏（Flutter → 网页方向）
                 _controller?.runJavaScript('restartGame()');
                 Navigator.of(dialogContext).pop(); // 关掉弹窗
               },

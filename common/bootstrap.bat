@@ -155,11 +155,25 @@ if errorlevel 1 (
     set "_ERR=1"
 )
 
-rem Legacy packages for older Flutter templates. Not fatal if unavailable.
-call "%_CMDLINE%\latest\bin\sdkmanager.bat" --sdk_root="%ANDROID_HOME%" "platforms;android-34" "build-tools;34.0.0" "system-images;android-34;google_apis;x86_64"
-if errorlevel 1 (
-    echo [WARN] Could not install Android 34 / emulator system image.
-    set "_ERR=1"
+rem An existing flutter_avd can use another Android image. In that case,
+rem the legacy API 34 image is unnecessary once its platform and build tools
+rem are already present. This also avoids a large download on reruns.
+set "_LEGACY_READY=0"
+if exist "%ANDROID_HOME%\platforms\android-34" if exist "%ANDROID_HOME%\build-tools\34.0.0" set "_LEGACY_READY=1"
+if "%_LEGACY_READY%"=="1" (
+    for /f "delims=" %%A in ('"%ANDROID_HOME%\emulator\emulator.exe" -list-avds 2^>nul') do (
+        if /I "%%A"=="flutter_avd" set "_LEGACY_READY=2"
+    )
+)
+if "%_LEGACY_READY%"=="2" (
+    echo       Android 34 platform and build tools found; existing flutter_avd found.
+    echo       Skipping unused Android 34 system image.
+) else (
+    call "%_CMDLINE%\latest\bin\sdkmanager.bat" --sdk_root="%ANDROID_HOME%" "platforms;android-34" "build-tools;34.0.0" "system-images;android-34;google_apis;x86_64"
+    if errorlevel 1 (
+        echo [WARN] Could not install Android 34 / emulator system image.
+        set "_ERR=1"
+    )
 )
 
 rem Verify the package that Flutter 3.4x requires for `flutter doctor`.

@@ -115,8 +115,7 @@ class _GomokuPageState extends State<GomokuPage> {
           actions: [
             TextButton(
               onPressed: () {
-                // 通知网页清空棋盘（Flutter → 网页）
-                _controller?.runJavaScript('resetGame()');
+                _restartGame();
                 Navigator.of(dialogContext).pop();
               },
               child: const Text('再来一局'),
@@ -125,6 +124,16 @@ class _GomokuPageState extends State<GomokuPage> {
         );
       },
     );
+  }
+
+  /// 两边都要重置：网页清棋盘，Flutter 清顶栏里的胜负和手数。
+  void _restartGame() {
+    setState(() {
+      _currentPlayer = 1;
+      _moves = 0;
+      _winner = 0;
+    });
+    _controller?.runJavaScript('resetGame()');
   }
 
   /// 顶栏标题：随棋局状态变化
@@ -159,7 +168,14 @@ class _GomokuPageState extends State<GomokuPage> {
           IconButton(
             tooltip: '重新加载棋盘',
             icon: const Icon(Icons.refresh),
-            onPressed: () => _controller?.reload(),
+            onPressed: () {
+              setState(() {
+                _currentPlayer = 1;
+                _moves = 0;
+                _winner = 0;
+              });
+              _controller?.reload();
+            },
           ),
         ],
       ),
@@ -169,12 +185,7 @@ class _GomokuPageState extends State<GomokuPage> {
         tooltip: '清空棋盘，重开一局',
         icon: const Icon(Icons.restart_alt),
         label: const Text('重开'),
-        onPressed: () {
-          _controller?.runJavaScript('resetGame()');
-          setState(() {
-            _winner = 0;
-          });
-        },
+        onPressed: _restartGame,
       ),
     );
   }

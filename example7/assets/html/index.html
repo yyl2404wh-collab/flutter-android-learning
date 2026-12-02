@@ -121,13 +121,31 @@
     }
   }
 
+  // 画一条有粗细的线。WebGL 只认识三角形，所以这里把线拼成一个长方形。
+  function thickLine(x1, y1, x2, y2, width, c) {
+    var dx = x2 - x1, dy = y2 - y1;
+    var length = Math.sqrt(dx * dx + dy * dy);
+    if (length === 0) return;
+    var ox = -dy / length * width / 2;
+    var oy = dx / length * width / 2;
+
+    vertex(x1 + ox, y1 + oy, c); vertex(x2 + ox, y2 + oy, c); vertex(x1 - ox, y1 - oy, c);
+    vertex(x1 - ox, y1 - oy, c); vertex(x2 + ox, y2 + oy, c); vertex(x2 - ox, y2 - oy, c);
+  }
+
   // ---------- 3. 棋局数据 ----------
   var board = [];              // 225 格：0 空 / 1 黑 / 2 白
   var currentPlayer = 1;       // 该谁下：1 黑（先手）
   var moves = 0;              // 已落子数
   var winner = 0;              // 0 未分胜负 / 1 黑 / 2 白
   var winLine = null;          // 五连的坐标数组（画高亮用）
+  var winStartedAt = 0;        // 胜利动画从什么时候开始
+  var winNotifyTimer = null;   // 稍等动画露出来，再让 Flutter 弹胜利框
   var lastMove = null;         // {r, c} 最后一步（画小红点用）
+  var placedAt = [];           // 每一格的落子时间，用来算下落和淡入进度
+
+  // 动画时长不宜太长：既要看得见，也不能拖慢双方连续落子。
+  var DROP_DURATION = 420;
 
   // 棋盘的屏幕位置（resize 时重算）
   var bx = 0, by = 0, bsize = 0, spacing = 0;
@@ -169,7 +187,14 @@
         line.push({ r: rr2, c: cc2 });
       }
 
-      if (line.length >= 5) return line;
+      if (line.length >= 5) {
+        // 前面为了方便，是从最后落子向两头收集的；这里按方向排好，
+        // 后面的胜利连线才能准确拿到整条五连的两个端点。
+        line.sort(function (a, b) {
+          return (a.r * dr + a.c * dc) - (b.r * dr + b.c * dc);
+        });
+        return line;
+      }
     }
     return null;
   }
@@ -193,6 +218,7 @@
 
     // 放子
     board[r * N + c] = currentPlayer;
+    placedAt[r * N + c] = performance.now();
     moves++;
     lastMove = { r: r, c: c };
 
@@ -201,9 +227,15 @@
     if (line) {
       winner = currentPlayer;
       winLine = line;
-      send('win', { player: winner, moves: moves });
+      winStartedAt = performance.now();
       document.getElementById('hud').textContent =
         (winner === 1 ? '黑方' : '白方') + '五连获胜！';
+      // 如果立刻弹 Flutter 对话框，棋盘会被遮暗，看不清最后一子和连线。
+      // 先留出一小段时间完整播放落子动画，再沿用原来的 win 事件通知外壳。
+      winNotifyTimer = setTimeout(function () {
+        send('win', { player: winner, moves: moves });
+        winNotifyTimer = null;
+      }, DROP_DURATION + 250);
       return;
     }
 
@@ -225,7 +257,7 @@
   canvas.addEventListener('mousedown', function (e) { tryPlace(e.clientX, e.clientY); });
 
   // ---------- 6. 画 ----------
-  function draw() {
+  function draw(now) {
     vertexData.length = 0;
 
     // 外围底色
@@ -250,11 +282,13 @@
       circle(sp.x, sp.y, spacing * 0.09, lineColor, 12);
     }
 
-    // 胜利的五颗子：先垫一圈红色光晕
+    // 胜利的五颗子：光晕会一明一暗，形成持续闪烁的呼吸效果。
     if (winLine) {
+      var flash = 0.5 + 0.5 * Math.sin((now - winStartedAt) * 0.012);
       for (var wl = 0; wl < winLine.length; wl++) {
         var wp = cellXY(winLine[wl].r, winLine[wl].c);
-        circle(wp.x, wp.y, spacing * 0.55, [0.98, 0.25, 0.25, 0.45], 26);
+        circle(wp.x, wp.y, spacing * (0.53 + flash * 0.10),
+               [1.0, 0.18, 0.08, 0.28 + flash * 0.48], 26);
       }
     }
 
@@ -264,23 +298,45 @@
         var v = board[r * N + c];
         if (v === 0) continue;
         var pos = cellXY(r, c);
+        var age = now - placedAt[r * N + c];
+        var progress = Math.max(0, Math.min(1, age / DROP_DURATION));
+        // easeOutCubic：开始落得快，接近棋盘时慢下来，看起来更有重量。
+        var eased = 1 - Math.pow(1 - progress, 3);
+        var stoneY = pos.y - (1 - eased) * spacing * 0.95;
+        var alpha = 0.08 + eased * 0.92;
         var rad = spacing * 0.44;
         if (v === 1) {
-          circle(pos.x, pos.y, rad + 1, [0, 0, 0, 0.85], 26);  // 黑子描边
-          circle(pos.x, pos.y, rad, [0.06, 0.06, 0.08, 1], 26);
+          circle(pos.x, stoneY, rad + 1, [0, 0, 0, 0.85 * alpha], 26);  // 黑子描边
+          circle(pos.x, stoneY, rad, [0.06, 0.06, 0.08, alpha], 26);
         } else {
-          circle(pos.x, pos.y, rad + 1, [0.2, 0.18, 0.15, 1], 26);
-          circle(pos.x, pos.y, rad, [0.96, 0.95, 0.92, 1], 26);
+          circle(pos.x, stoneY, rad + 1, [0.2, 0.18, 0.15, alpha], 26);
+          circle(pos.x, stoneY, rad, [0.96, 0.95, 0.92, alpha], 26);
         }
       }
+    }
+
+    // 把五连的首尾用亮线连起来。线画在棋子上方，横、竖、斜线都很醒目。
+    if (winLine) {
+      var first = cellXY(winLine[0].r, winLine[0].c);
+      var last = cellXY(winLine[winLine.length - 1].r, winLine[winLine.length - 1].c);
+      var lineFlash = 0.5 + 0.5 * Math.sin((now - winStartedAt) * 0.012);
+      var winColor = [1.0, 0.82, 0.16, 0.65 + lineFlash * 0.35];
+      thickLine(first.x, first.y, last.x, last.y, spacing * 0.09, winColor);
+      circle(first.x, first.y, spacing * 0.10, winColor, 16);
+      circle(last.x, last.y, spacing * 0.10, winColor, 16);
     }
 
     // 最后一手：小红点（白子上用深红更明显）
     if (lastMove) {
       var lp = cellXY(lastMove.r, lastMove.c);
-      circle(lp.x, lp.y, spacing * 0.10,
-             board[lastMove.r * N + lastMove.c] === 1 ? [0.9, 0.2, 0.2, 1]
-                                                      : [0.8, 0.1, 0.1, 1], 12);
+      var lastAge = now - placedAt[lastMove.r * N + lastMove.c];
+      var lastProgress = Math.max(0, Math.min(1, lastAge / DROP_DURATION));
+      var lastEased = 1 - Math.pow(1 - lastProgress, 3);
+      var dotY = lp.y - (1 - lastEased) * spacing * 0.95;
+      var dotColor = board[lastMove.r * N + lastMove.c] === 1
+        ? [0.9, 0.2, 0.2, lastEased]
+        : [0.8, 0.1, 0.1, lastEased];
+      circle(lp.x, dotY, spacing * 0.10, dotColor, 12);
     }
 
     gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(vertexData), gl.DYNAMIC_DRAW);
@@ -289,13 +345,19 @@
 
   // ---------- 7. 开场 / 重开 ----------
   function resetGame() {
+    if (winNotifyTimer !== null) {
+      clearTimeout(winNotifyTimer);
+      winNotifyTimer = null;
+    }
     board = [];
     for (var i = 0; i < N * N; i++) board.push(0);
     currentPlayer = 1;
     moves = 0;
     winner = 0;
     winLine = null;
+    winStartedAt = 0;
     lastMove = null;
+    placedAt = [];
     document.getElementById('hud').textContent = '点击棋盘交叉点落子（黑先白后，五连为胜）';
     send('turn', { player: 1, moves: 0 });   // 通知 Flutter 复位顶栏
   }
@@ -321,8 +383,8 @@
   resetGame();
 
   // ---------- 8. 循环：棋牌游戏不需要物理，但画布仍每帧重画 ----------
-  function frame() {
-    draw();
+  function frame(now) {
+    draw(now);
     requestAnimationFrame(frame);
   }
   requestAnimationFrame(frame);

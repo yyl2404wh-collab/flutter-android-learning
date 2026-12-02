@@ -1,5 +1,11 @@
 # 基于Vibe Coding的安卓手机应用开发
 
+> 本仓库是 yyl2404wh-collab 的 Flutter 安卓开发学习与实践记录，基于 [code2art/vibe_flutter](https://gitlink.org.cn/code2art/vibe_flutter)。保留原项目提交历史、MIT 许可证和版权声明。
+>
+> 当前改进：接水果游戏再次开局时同步重置 Flutter 状态；五子棋加入落子淡入、获胜连线动画并完善重开状态；Windows 环境安装脚本复用已有模拟器，减少重复下载。
+>
+> 下文的开营日期与 GitLink 打卡链接属于原课程安排，供参考；个人学习可以按课程 1～7 自行推进。
+
 > 面向**零编程经验**学员的 Flutter + AI Vibe Coding 课程。
 > 每个案例都是一个**可以立刻跑起来**的 Flutter 工程，
 > 用脚本（Windows 批处理 / Linux 与 macOS shell）帮你自动搞定环境。
@@ -14,7 +20,7 @@
 | 4 | **AI 接入** | 用 Prompt 处理异步、错误、加载状态；文生图界面（图片显示在 WebView 场景中），正确显示"加载中/失败/成功" | `example4` |
 | 5 | **游戏循环** | 用 Prompt 驱动网页里的 WebGL 游戏循环并验证帧率；Brick Breaker 雏形，球和挡板能动 | `example5` |
 | 6 | **状态同步** | 用 Prompt 让游戏逻辑与 UI 解耦；接水果游戏中，分数和生命值从 WebGL 游戏同步到 Flutter Widget，游戏结束弹对话框 | `example6` |
-| 7 | **单机棋牌** | 用 Prompt 定义规则，让 AI 实现裁判逻辑；WebGL 五子棋，可完整游玩、有胜负判定的双人棋类游戏 | `example7` |
+| 7 | **单机棋牌** | 用 Prompt 定义规则，让 AI 实现裁判逻辑；WebGL 五子棋，带落子淡入与五连高亮动画 | `example7` |
 
 游戏主场景统一用 **WebView + WebGL** 实现：课程 5~7 的游戏画面跑在各案例 `assets/html/` 的网页场景里，Flutter 负责外壳界面。因此**课程 3~7 需要在模拟器/真机上运行**；在 Chrome 里打开会看到一页"请用模拟器"的友好提示。
 

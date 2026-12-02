@@ -7,6 +7,7 @@
 | 文件 | 用途 |
 |------|------|
 | `env.bat` / `env.sh` | 把 Flutter / Android 工具加入当前 shell 的 PATH，并设置 `ANDROID_HOME` / `FLUTTER_HOME`；同时设置国内镜像 `FLUTTER_STORAGE_BASE_URL=https://storage.flutter-io.cn` 与 `PUB_HOSTED_URL=https://pub.flutter-io.cn` |
+| `bootstrap.bat` / `bootstrap.sh` | 安装与检查 Flutter、Android SDK 和模拟器。Windows 版检测到 Android 34 平台、构建工具及现有 `flutter_avd` 时，会跳过未使用的 Android 34 系统镜像下载；首次创建该模拟器时仍会安装镜像。 |
 | `find-java.sh` | Linux / macOS 辅助脚本：查找 JDK 17+，把 `JAVA_HOME` 输出到 stdout（优先较小的主版本，如 17 / 21） |
 | `install-jdk.sh` | Linux / macOS 辅助脚本：找不到 JDK 17+ 时自动下载 Temurin 17 到 `~/Android/jdk-17` |
 | `fix-cmdline-tools.sh` | Linux / macOS 辅助脚本：把 `cmdline-tools/*` 整理成 `cmdline-tools/latest/` 布局 |
